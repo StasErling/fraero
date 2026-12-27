@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {domeRadius,domeHeight} from './site.js'
 import {sunDirection} from './optics.js'
+import {mood,weatherSky} from './climate.js'
 
 // Concentrate sunlight in soft openings through the cloud layer. Painting them
 // in the sun's orthographic projection fixes each bundle of rays in the room.
@@ -59,6 +60,7 @@ const lighting=`
   uniform sampler2D frame,depthMap,sunMap,openings;
   uniform mat4 worldFromView,sunFromWorld;
   uniform vec3 sunlight;
+  uniform vec4 mood;
   uniform vec2 projectionScale,clipRange,pixel;
   varying vec2 uv0;
 
@@ -103,7 +105,8 @@ const lighting=`
   void main(){
     vec3 glow=bright(vec2(1.,1.))+bright(vec2(-1.,1.))
              +bright(vec2(1.,-1.))+bright(vec2(-1.,-1.));
-    gl_FragColor=vec4(glow*.1,shafts());
+    float rays=mood.x>.001?shafts()*mood.x:0.;
+    gl_FragColor=vec4(glow*.1,rays);
   }`
 
 const blur=`
@@ -122,6 +125,7 @@ const blur=`
 
 const combine=`
   uniform sampler2D frame,localGlow,wideGlow;
+  uniform vec3 skyDisc;
   uniform vec2 pixel;
   varying vec2 uv0;
   // Filter subpixel edges in the same pass that composites the lighting.
@@ -144,7 +148,7 @@ const combine=`
     vec4 small=texture2D(localGlow,uv0);
     vec4 wide=texture2D(wideGlow,uv0);
     float light=small.a*.92+wide.a*.08;
-    vec3 haze=vec3(1.,.927,.752);
+    vec3 haze=skyDisc/max(.001,skyDisc.r);
     c=c*(1.-.29*light)+haze*light;
     c+=small.rgb*.33+wide.rgb*.34;
     // Compress the brightest reflections and keep colour in the midtones.
@@ -184,6 +188,8 @@ export function illumination(renderer,scene,camera,sun){
   const nearBlur=screenPass(blur,{source:field.texture,spread:new T.Vector2()})
   const farBlur=screenPass(blur,{source:local.texture,spread:new T.Vector2()})
   const finish=screenPass(combine,{frame:frame.texture,localGlow:local.texture,wideGlow:wide.texture,pixel})
+  sample.uniforms.mood=mood
+  finish.uniforms.skyDisc=weatherSky.skyDisc
   const triangle=new T.BufferGeometry()
   triangle.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3))
   const screen=new T.Mesh(triangle,sample)

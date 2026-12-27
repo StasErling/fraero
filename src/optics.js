@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {basins,floorRadius} from './site.js'
+import {mood} from './climate.js'
 import {spring,paths,decks} from './paths.js'
 
 // The same sun drives the shadows, the air, the water and every highlight.
@@ -104,6 +105,7 @@ export const floorUV=`(p.xz/${(2*floorRadius).toFixed(1)}+.5)`
 // Glazed enamel picks up cool skylight, warm highlights and local pool caustics.
 export function enamel(material,time){
   material.onBeforeCompile=shader=>{
+    shader.uniforms.mood=mood
     Object.assign(shader.uniforms,{ripples:{value:ripples},bounce:{value:bounce},clock:time,sunDir:{value:sunDirection}})
     shader.vertexShader='varying vec3 enamelPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -112,6 +114,7 @@ export function enamel(material,time){
     shader.fragmentShader=waterLightGLSL+`
       uniform sampler2D bounce;
       uniform vec3 sunDir;
+      uniform vec4 mood;
       varying vec3 enamelPoint;
     `+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 p=enamelPoint;
@@ -121,9 +124,11 @@ export function enamel(material,time){
       float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
       float gloss=pow(max(0.,dot(reflected,sunDir)),32.);
       float sky=reflected.y*.5+.5;
-      outgoingLight+=vec3(.12,.2,.26)*rim+vec3(1.,.92,.66)*.48*gloss;
-      outgoingLight+=vec3(.077,.095,.135)*sky*sky;
-      outgoingLight+=vec3(.21,.18,.11)*smoothstep(.88,.995,sky);
+      float skylight=1.-.76*mood.w-.48*mood.z;
+      outgoingLight+=vec3(.12,.2,.26)*rim*skylight+vec3(1.,.92,.66)*.48*gloss*mood.x;
+      outgoingLight+=vec3(.077,.095,.135)*sky*sky*skylight;
+      outgoingLight+=vec3(.21,.18,.11)*smoothstep(.88,.995,sky)*mood.x;
+      outgoingLight+=vec3(.19,.084,.03)*mood.y*(.19+.81*max(0.,-n.y));
       vec2 grid=abs(fract(p.xz*.6)-.5)/max(fwidth(p.xz*.6),vec2(.001));
       float joint=1.-smoothstep(.0,.85,min(grid.x,grid.y));
       outgoingLight*=1.-.12*joint*smoothstep(.988,1.,n.y)*smoothstep(2.5,4.,p.y);
@@ -144,13 +149,14 @@ export function enamel(material,time){
 export function chrome(material){
   material.onBeforeCompile=shader=>{
     shader.uniforms.sunDir={value:sunDirection}
-    shader.fragmentShader='uniform vec3 sunDir;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.uniforms.mood=mood
+    shader.fragmentShader='uniform vec4 mood; uniform vec3 sunDir;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
       float sky=smoothstep(-.07,.08,r.y);
       vec3 tint=mix(vec3(.16,.33,.41),vec3(.56,.82,.96),sky);
       float stripe=1.-smoothstep(.02,.12,abs(r.y-.43));
       float sun=pow(max(0.,dot(r,sunDir)),24.);
-      outgoingLight=outgoingLight*.37+tint*(.47+.31*abs(r.y))+stripe*.93+sun*1.6;
+      outgoingLight=outgoingLight*.37+tint*(.47+.31*abs(r.y))*(1.-.63*mood.w-.31*mood.z)+stripe*.93+sun*1.6*mood.x;
       #include <opaque_fragment>
     `)
   }
@@ -161,15 +167,16 @@ export function chrome(material){
 export function glints(scene,sites,time){
   const geo=new T.BufferGeometry().setFromPoints(sites)
   const mat=new T.ShaderMaterial({
-    uniforms:{clock:time},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{clock:time,mood},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       uniform float clock;
+      uniform vec4 mood;
       varying float glint;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
         float phase=dot(position,vec3(15.7,8.6,4.52));
         float strength=.5+.5*sin(phase+clock*.91+dot(normalize(p.xyz),vec3(5.,6.,3.)));
-        glint=pow(strength,4.)*(1.-smoothstep(20.,51.,-p.z));
+        glint=pow(strength,4.)*(1.-smoothstep(20.,51.,-p.z))*(.12+.88*mood.x);
         gl_PointSize=clamp(800./max(1.,-p.z),12.,94.)*(.52+.48*glint);
         p.xyz-=normalize(p.xyz)*.092;
         gl_Position=projectionMatrix*p;

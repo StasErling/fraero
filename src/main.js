@@ -1,7 +1,10 @@
 import * as T from 'three'
 import { scene, buildWorld } from './world.js'
 import { elevation } from './paths.js'
-import { daylight, water, time } from './light.js'
+import { daylight, water, time, fillLight, rainOnDome } from './light.js'
+import { climate } from './climate.js'
+import { previewPanel } from './preview.js'
+import { domeHeight, domeRadius } from './site.js'
 import { illumination } from './sunlight.js'
 
 const help=document.getElementById('help')
@@ -25,6 +28,8 @@ function resize(){
 resize()
 addEventListener('resize',resize)
 const sun=daylight(scene)
+const cycle=climate(sun,fillLight,scene.fog)
+const updateRain=rainOnDome(scene)
 water(scene,camera,sun)
 const animateBubbles=buildWorld(camera)
 const renderView=illumination(renderer,scene,camera,sun)
@@ -32,12 +37,29 @@ const renderView=illumination(renderer,scene,camera,sun)
 const keys=new Set()
 const pos=new T.Vector3(-4.75,0,27.7)
 let yaw=-.36,pitch=.045,drag=false
+let flying=false,savedYaw,savedPitch
+function setFlight(active){
+  if(active===flying)return
+  keys.clear()
+  flying=active
+  if(active){
+    savedYaw=yaw
+    savedPitch=pitch
+    camera.position.copy(pos)
+    camera.position.y+=1.64
+  }else{
+    yaw=savedYaw
+    pitch=savedPitch
+  }
+}
+const preview=previewPanel(cycle,setFlight,canvas,()=>{keys.clear();drag=false})
 function reset(){
   keys.clear()
   drag=false
-  help.style.opacity=1
+  help.style.opacity=preview.open||flying?0:1
 }
 addEventListener('keydown',e=>{
+  if(preview.key(e))return
   keys.add(e.code)
   if(e.code.startsWith('Key'))help.style.opacity=0
 })
@@ -53,7 +75,7 @@ canvas.addEventListener('pointerdown',()=>{
 })
 addEventListener('pointerup',()=>drag=false)
 addEventListener('mousemove',e=>{
-  if(!document.pointerLockElement&&!drag)return
+  if(preview.open||(!document.pointerLockElement&&!drag))return
   yaw-=e.movementX*.002
   pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.47,1.47)
 })
@@ -64,10 +86,23 @@ function move(x,z){
   pos.set(x,y,z)
   return true
 }
+const travel=new T.Vector3()
 function input(dt){
   const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
   const forward=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')
   const right=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
+  camera.rotation.set(pitch,yaw,0)
+  if(flying){
+    const p=camera.position
+    travel.set(right,0,-forward).applyQuaternion(camera.quaternion)
+    travel.y+=Number(keys.has('Space'))-pressed('ShiftLeft','ShiftRight')
+    p.addScaledVector(travel.normalize(),dt*(keys.has('KeyE')?25:8))
+    // Ghost through the architecture, but stay inside the rendered world.
+    p.y=Math.max(.24,p.y)
+    const radius=Math.hypot(p.x/domeRadius,p.y/domeHeight,p.z/domeRadius)
+    if(radius>.99)p.multiplyScalar(.99/radius)
+    return
+  }
   const speed=dt*4.25/Math.max(1,Math.hypot(forward,right))
   const dx=(right*Math.cos(yaw)-forward*Math.sin(yaw))*speed
   const dz=(-forward*Math.cos(yaw)-right*Math.sin(yaw))*speed
@@ -81,15 +116,18 @@ function input(dt){
   }
   camera.position.copy(pos)
   camera.position.y+=1.64
-  camera.rotation.set(pitch,yaw,0)
 }
 
-let previous=performance.now(),frames=0,elapsed=0
+let previous,frames=0,elapsed=0
 function frame(now){
-  const delta=(now-previous)/1000
+  // The first RAF timestamp can predate the end of scene construction.
+  const delta=(now-(previous??now))/1000
   previous=now
   const dt=Math.min(.05,delta)
   time.value+=dt
+  if(!document.hidden)cycle.tick(Math.min(delta,.25))
+  updateRain()
+  if(preview.open)preview.refresh()
   input(dt)
   animateBubbles()
   renderView()

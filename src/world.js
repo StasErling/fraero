@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { seating, fabrics } from './furniture.js'
 import { glass, tile, time } from './light.js'
+import { lamps, mood } from './climate.js'
 import { enamel,chrome,glints } from './optics.js'
 import { nursery } from './leaves.js'
 import { fitTrees } from './clearance.js'
@@ -36,7 +37,8 @@ grass.onBeforeCompile=shader=>{
     diffuseColor.rgb*=(.55+.53*smoothstep(.15,.82,r))*(.85+.22*moss);
   `)
 }
-const light=new T.MeshBasicMaterial({color:new T.Color(0xfff9eb).multiplyScalar(2.6)})
+const light=new T.MeshBasicMaterial()
+light.color=lamps
 const pane=glass(0x30c7ed,.21), aqua=glass(0x00bdea,.56), soap=glass(0x84ebff,.12,true)
 const batches=new Map()
 const fineBatches=new Map()
@@ -231,16 +233,18 @@ function dome(){
 const hills=paint(0x88d421,0x0),meadow=paint(0x63bf26,0x0)
 for(const material of [hills,meadow]){
   material.onBeforeCompile=shader=>{
+    shader.uniforms.mood=mood
     shader.vertexShader='varying vec3 meadowPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       meadowPoint=position;
     `)
-    shader.fragmentShader='varying vec3 meadowPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='uniform vec4 mood; varying vec3 meadowPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 p=meadowPoint.xz;
       float sunlight=.5+.5*sin(p.x*.2+sin(p.y*.35))*cos(p.y*.28);
       float height=smoothstep(-3.,17.,meadowPoint.y);
       outgoingLight*=mix(vec3(.38,.57,.65),vec3(1.13,1.1,.78),height)*(.8+.24*sunlight);
-      outgoingLight+=vec3(.18,.16,.017)*height*height;
+      outgoingLight+=vec3(.18,.16,.017)*height*height*mood.x;
+      outgoingLight*=1.-.52*mood.z-.56*mood.w;
       #include <opaque_fragment>
     `)
   }
