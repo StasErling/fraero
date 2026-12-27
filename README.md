@@ -1,4 +1,4 @@
-# Fraero · Внутреннее море
+# Fraero
 
 [Войти под купол](https://staserling.github.io/fraero/)
 
