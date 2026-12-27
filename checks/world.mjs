@@ -3,12 +3,17 @@ import {chromium} from 'playwright-core'
 import {build} from 'esbuild'
 
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
-  import {PerspectiveCamera,Matrix4,Vector3} from 'three'
+  import {OrthographicCamera,Matrix4,Vector3} from 'three'
   import {scene,buildWorld} from './src/world.js'
   import {time} from './src/light.js'
+  import {checkGlass} from './checks/glass.js'
   import {paths,decks,obstacles,elevation,halo,tower} from './src/paths.js'
-  const advance=buildWorld(new PerspectiveCamera())
-  window.level={scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3}
+  // The first pass sees the complete close-up mesh. From this camera the
+  // second pass sees all the distant leaf silhouettes, including their tips.
+  const camera=new OrthographicCamera(-80,80,80,-80,.1,220)
+  camera.position.z=100
+  const advance=buildWorld(camera)
+  window.level={scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3,checkGlass}
 `},bundle:true,write:false})
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
@@ -176,6 +181,7 @@ function inspect(){
   for(let i=-290;i<=290;i++)for(let j=-290;j<=290;j++){
     for(const p of columns[key(i,j)]??[])if(!p.floor)report('missing floor',i/scale,p.y,j/scale)
   }
+  const glassTriangles=window.level.checkGlass(scene,report,window.level.advance)
   // Sample longer than the slowest lap. At each pose allow for both extrema
   // of the shader's tail sweep, including the tight turns at the end panels.
   const {advance,time,tower,Matrix4,Vector3}=window.level
@@ -208,5 +214,5 @@ function inspect(){
       }
     }
   }
-  return {summary:{meshes,obstacles:obstacles.length,paths:paths.length,decks:decks.length,samples,fish},issues}
+  return {summary:{meshes,obstacles:obstacles.length,paths:paths.length,decks:decks.length,samples,fish,glassTriangles},issues}
 }

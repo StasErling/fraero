@@ -399,7 +399,9 @@ function promenade(path){
     for(let i=1;i<strip.length-1;i++){
       const p=strip[i].at(b-gardenSide*.055,.2)
       const dir=p.clone().sub(strip[i].at(a,.22))
-      plants.cascade(p.x,p.y,p.z,Math.atan2(dir.z,dir.x),.48+rand()**2*1.65)
+      // Short trailers above the west balcony leave room for its handrail.
+      const drop=path.name==='treetops'&&Math.hypot(p.x,p.z)<33.3?.42:1.65
+      plants.cascade(p.x,p.y,p.z,Math.atan2(dir.z,dir.x),.48+rand()**2*drop,true)
     }
   }
   if(style==='tunnel')skyTunnel(rows,width/2)
@@ -427,7 +429,7 @@ function promenade(path){
 
 // Never plant in the river channel or in a landing's approach.
 const bridgeBeds=new Map([['reef',1],['canopy',-1],['orchids',1],['river',-1],
-  ['strand',-1],['estuary',-1],['high-west',1],['treetops',1],['sunrise',-1],['spire',1]])
+  ['strand',-1],['estuary',-1],['high-west',1],['treetops',-1],['sunrise',-1],['spire',-1]])
 
 function skyTunnel(rows,r){
   const windows=[]
@@ -542,14 +544,30 @@ function observatory(node){
   }
 }
 
-function hangingGarden(x,y,z,r,start,end,count,inward=false,drop=2.3,minDrop=.23){
+function hangingGarden(x,y,z,r,start,end,count,inward=false,drop=2.3,minDrop=.23,byGlass=false){
   const n=Math.max(count,Math.ceil(r*(end-start)/.63))
   for(let i=0;i<n;i++){
     const t=start+(end-start)*(i+.25+.5*rand())/n
     const radius=r+(inward?.042:-.054)
     plants.cascade(x+radius*cos(t),y-.025,z+radius*sin(t),t+(inward?pi:0),
-      drop*(minDrop+rand()**2*(1-minDrop)))
+      drop*(minDrop+rand()**2*(1-minDrop)),byGlass)
   }
+}
+
+// Keep the railing continuous. The trough hangs on the open side of the
+// glass, with roots just inside its lip and the trailing stems beyond it.
+function railingBed(x,y,z,r,start,end,count,inward,drop){
+  const sign=inward?-1:1,lip=r+sign*.54
+  const edge=new T.Shape()
+  edge.absarc(0,0,Math.max(r,lip),-start,-end,true)
+  edge.absarc(0,0,Math.min(r,lip),-end,-start,false)
+  edge.closePath()
+  const tray=new T.ExtrudeGeometry(edge,{depth:.23,bevelEnabled:false,curveSegments:26})
+  add(tray.rotateX(-pi/2),white,x,y-.23,z)
+  const soil=new T.RingGeometry(Math.min(r,lip)+.065,Math.max(r,lip)-.04,52,1,-end,end-start)
+  add(soil.rotateX(-pi/2),grass,x,y+.006,z)
+  arc(x,y,z,lip,start,end,.052,white)
+  hangingGarden(x,y,z,lip,start,end,count,inward,drop,.23,true)
 }
 
 // Recesses between the exits leave the centre of each landing open.
@@ -568,7 +586,7 @@ function loggia(node,start,end,colour,drop=2.22){
     obstacles.push({x:x+inset*cos(t),z:z+inset*sin(t),r:.5,base:y,top:y+.6})
   }
   arc(x,y+.29,z,r,start,end,.16,white)
-  hangingGarden(x,y+.44,z,r+.045,start,end,12,false,drop)
+  railingBed(x,y+.45,z,r,start,end,12,false,drop)
 }
 
 function crossings(){
@@ -710,9 +728,10 @@ function quietGarden(){
   add(rim.rotateX(-pi/2),white,x,3.6,z)
   arc(x,3.74,z,4.72,0,tau,.079,light,3.59)
   arc(x,3.75,z,8.32,0,tau,.12,mint,6.58)
+  // The cove landing overlaps the middle of the canopy. Plant its open ends.
   for(let i=0;i<18;i++){
-    const t=.28+i*.056
-    plants.cascade(x+8.36*cos(t),4.07,z+6.61*sin(t),t,.58+rand()*1.08)
+    const t=i<7?.24+i*.055:1.76+(i-7)*.055
+    plants.cascade(x+8.3*cos(t),4.05,z+6.55*sin(t),t,.58+rand()*1.08)
   }
   for(const t of [3.7,4.64]){
     const px=x+7*cos(t),pz=z+5.73*sin(t)
@@ -759,7 +778,7 @@ function conduits(){
 }
 
 // Tank geometry and bubble emitters share the same dimensions.
-const tanks=[[23,-6,2.4,8.55,48,.23],[18,-18,1.8,8.2,46,.2],[-21,-17,2,6.45,39,.2]]
+const tanks=[[23,-6,2.4,6.65,48,.23],[18,-18,1.8,8.2,46,.2],[-21,-17,2,4.92,39,.2]]
 function gardens(){
   quietGarden()
   reefRooms()
@@ -769,10 +788,10 @@ function gardens(){
     [-.62,.19,25,9.1,0],[-.41,.48,27,15.7,9.1]]){
     balcony(r,r+5.4,a,b,y)
     for(let i=0;i<=4;i++){
-      const t=a+.055+(b-a-.11)*i/4
+      const t=a+.065+(b-a-.13)*i/4
       const x=(r+2.55)*cos(t),z=(r+2.55)*sin(t)
       const tall=i%2===0 && !(i===0 && a===2.66) && !(i===2 && y===15.7)
-      const gap=(r+2.55)*sin((b-a-.11)/8)
+      const gap=(r+2.55)*sin((b-a-.13)/8)
       planter(x,z,Math.min(1.25,gap-.1),tall?4.7:0,y)
       if(i%2===0){
         const start=base===9.1 && t>.19?0:base
@@ -781,7 +800,11 @@ function gardens(){
         obstacles.push({x,z,r:.78,base:start,top:y-.5})
       }
     }
-    hangingGarden(0,y+.04,0,r,a+.04,b-.04,20,true)
+    if(y===6.7){
+      // Leave the rising outside handrail of the cascade stair clear.
+      railingBed(0,y+.06,0,r,a+.04,3.18,10,true,2.3)
+      railingBed(0,y+.06,0,r,3.44,b-.04,7,true,2.3)
+    }else railingBed(0,y+.06,0,r,a+.04,b-.04,20,true,2.3)
   }
 
   // Sheltered seating behind a curved garden wall on the west bank.
@@ -882,7 +905,7 @@ function outerGardens(){
   // Stagger the outer planting to frame views between the four lagoons.
   for(const [x,z,r,h] of [
     [-34,-39,2,4.5],[-44.8,-18,1.25,4.5],[-52,4,1.7,10],[-46,26,2.4,8],
-    [-31,35,2.9,10],[-18,31,2,6],[1,51.8,1.5,8],[18,49,1.85,9],
+    [-31,35,2.9,10],[-18,30.4,2,6],[1,51.8,1.5,8],[18,49,1.85,9],
     [27,32,1.7,8],[33,27,2.45,9],[46,23.3,2.4,11],[52,-6,1.65,7],
     [46,-25,2.45,10],[28,-34,2,9],[13,-34,1.8,7],[-4,-52,1.6,8],
     [-22,-33,1.6,6],[-28,-24,1.35,6.6]

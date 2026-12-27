@@ -46,7 +46,7 @@ export function nursery(time,zone){
     const fern=kind>.79
     for(let i=0;i<count;i++){
       const t=(i+rnd()*.78)/count,spin=rot+i*2.4+rnd()*.42
-      const angle=facing===undefined?spin:facing+1.53*sin(spin)
+      const angle=facing===undefined?spin:facing+1.32*sin(spin)
       const id=fern||i===0?2:broad
       const d=s*(.87+.22*rnd())
       const w=id===4?.31:id===2?.2:id===7?.227:.177
@@ -55,8 +55,8 @@ export function nursery(time,zone){
     }
     for(let i=0;i<2;i++){
       const grass=kind<.22
-      sheet(grass?6:2,x,y,z,facing===undefined?rot+1.55+i*2.85:facing+(i?1.32:-1.32),s*.54,s*(.88+rnd()*.33),s*.61,
-        s*(grass?.47:.19),2,.85+.4*rnd())
+      sheet(grass?6:2,x,y,z,facing===undefined?rot+1.55+i*2.85:facing+(i?1.13:-1.13),s*.54,s*(.88+rnd()*.33),s*.61,
+        s*(grass?(facing===undefined?.47:.32):.19),2,.85+.4*rnd())
     }
     if(count>=6&&s>.42&&rnd()<.17)sheet(5,x,y,z,rot,s*.22,s*1.12,0,s*.32,2,1.21)
   }
@@ -74,11 +74,14 @@ export function nursery(time,zone){
         h*(.104+rnd()*.024),7,.87+.38*f+rnd()*.24)
     }
   }
-  function cascade(x,y,z,angle,size){
-    shrub(x,y,z,.37+rnd()*.21+size*.13,4)
+  function cascade(x,y,z,angle,size,byGlass=false){
+    const dx=cos(angle),dz=sin(angle)
+    const height=.37+rnd()*.21+size*.13
+    // Root the upright foliage in the soil, leaving the lip for the ivy.
+    const setback=byGlass?.09:0
+    shrub(x-dx*setback,y,z-dz*setback,byGlass?Math.min(height,.61):height,4,byGlass?angle:undefined)
     const {positions,colors,uv,motion,indices}=ivy
     const first=indices.length,coarse=short.length
-    const dx=cos(angle),dz=sin(angle)
     // Local coordinates point out of the sill and along its edge. Each leaf
     // shares its attachment point and wind displacement with a node of the stem.
     function point(out,across,h,u,v,value,sway,warm){
