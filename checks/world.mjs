@@ -4,7 +4,7 @@ import {build} from 'esbuild'
 
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   import {OrthographicCamera,Matrix4,Vector3} from 'three'
-  import {stairs,lower,upper} from './src/below.js'
+  import {stairs,lower,upper,columns,braces,equipment,covers} from './src/below.js'
   import {scene,buildWorld} from './src/world.js'
   import {time} from './src/light.js'
   import {domeRadius,walkRadius,portholes} from './src/site.js'
@@ -15,7 +15,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   const camera=new OrthographicCamera(-80,80,80,-80,.1,220)
   camera.position.z=100
   const advance=buildWorld(camera)
-  window.level={stairs,lower,upper,scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3,checkGlass,domeRadius,walkRadius,portholes}
+  window.level={columns,braces,equipment,covers,stairs,lower,upper,scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3,checkGlass,domeRadius,walkRadius,portholes}
 `},bundle:true,write:false})
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
@@ -165,12 +165,39 @@ function inspect(){
     columns[key(i,j)]=[{y:0,rim:true,floor:false}]
     rimSamples++
   }
+  // Verify pipe vertices against the sloped concrete ribs and both shapes
+  // of pillar. The clearance lattice below also tests the player's headroom.
+  const network=new Set()
+  for(const {x,z} of window.level.equipment){
+    if(elevation(x,z,lower)!==null)report('walkable machine',x,lower,z)
+  }
+  for(const [a,b,c,d] of window.level.covers){
+    for(let x=a+.12;x<b;x+=.2)for(let z=c+.1;z<d;z+=.2){
+      if(elevation(x,z,0)!==0)report('inaccessible service cover',x,0,z)
+    }
+  }
   let meshes=0
   for(const mesh of scene.children){
     if(!mesh.isMesh||mesh.isInstancedMesh)continue
     meshes++
     const {attributes,index}=mesh.geometry
     const pos=attributes.position.array
+    if(attributes.channel){
+      for(let i=0;i<pos.length;i+=3){
+        const x=pos[i],y=pos[i+1],z=pos[i+2]
+        if(y> -1)continue
+        network.add(attributes.channel.getX(i/3))
+        for(const p of window.level.columns){
+          const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z)
+          if((p.round?Math.hypot(dx,dz):Math.max(dx,dz))<p.r)
+            report('pipe in pillar',x,y,z)
+        }
+        for(const p of window.level.braces){
+          const u=p.x+p.side*4.5*(y-lower)/11.7
+          if(Math.abs(x-u)<.73&&Math.abs(z-p.z)<.62)report('pipe in brace',x,y,z)
+        }
+      }
+    }
     const mat=mesh.material
     const foliage=!!attributes.sway
     const label=foliage?'leaves':mat.color?.getHexString()||'glass'
@@ -249,5 +276,6 @@ function inspect(){
       }
     }
   }
-  return {summary:{meshes,obstacles:obstacles.length,paths:paths.length,decks:decks.length,samples,rimSamples,fish,glassTriangles},issues}
+  if(network.size!==5)report('missing supply line',0,0,0)
+  return {summary:{meshes,channels:network.size,obstacles:obstacles.length,paths:paths.length,decks:decks.length,samples,rimSamples,fish,glassTriangles},issues}
 }

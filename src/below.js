@@ -71,6 +71,10 @@ export function underground(x,z,y){
         ((s.top===(high?upper:lower)&&u<.35)||(s.bottom===(high?upper:lower)&&u>s.length-.35))
     }))return null
   }
+  for(const p of equipment){
+    const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z)
+    if(p.r?dx*dx+dz*dz<(p.r+radius)**2:dx<p.w+radius&&dz<p.d+radius)return null
+  }
   if(!high){
     for(const p of columns){
       const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z)
@@ -102,3 +106,23 @@ export function flyBelow(p,delta){
   }
   p.y=Math.min(ceiling,Math.max(ground+.24,p.y+delta.y))
 }
+
+// Shared foundations and surface inspection covers. Cabinet width and depth
+// include the end caps and the pipework within the player's reach.
+export const filters=[{x:18,z:-6,side:1},{x:36,z:8,side:-1}]
+export const farms=[],stations=[]
+for(const x of [-14,0])for(const z of [-5.8,7.8])farms.push({x,z,side:x===0?-1:1})
+for(const x of [1,21])for(const z of [-33,-25])stations.push({x,z})
+export const equipment=[
+  ...filters.map(({x,z})=>({x,z,r:2.26})),
+  ...filters.map(({x,z,side})=>({x:x+2.54*side,z,r:1.21})),
+  ...farms.map(({x,z})=>({x,z,w:2.06,d:.95})),
+  ...stations.map(({x,z})=>({x,z,w:2.24,d:1.14}))
+]
+// Water joins the tank at (23,-6) to the east pool. Air and power run
+// between the existing planted beds at the northern and western terraces.
+export const covers=[
+  [25.55,30.54,-8.1,-7.06],
+  [-17.96,-14.26,13.48,14.52],
+  [16.24,19.72,-23.52,-22.48]
+]

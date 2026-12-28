@@ -15,7 +15,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src',contents:
       if(d<.00001)break
       input(Math.min(.05,d/(run?7.2:4.25)))
     }
-    keys.clear()
+    clearMovement()
     return pos.toArray()
   }
   function view(y,p){
@@ -57,6 +57,19 @@ try{
     if(shots)await writeFile(shots+'/'+name+'.png',Buffer.from(png,'base64'))
     console.log(name)
   }
+  // Follow the existing ground-level paths to the service windows. Run
+  // back over each route before heading into the stairwell.
+  async function visit(name,y,p,points){
+    const path=[[-5,28],...points]
+    await go(...path.map(([x,z])=>[x,z,0]))
+    await shot(name,y,p)
+    const home=await page.evaluate(ps=>ps.toReversed().map(([x,z])=>walk(x,z,true)).at(-1),path)
+    assert(Math.hypot(home[0]+5,home[1],home[2]-28)<.01,JSON.stringify(home))
+    route.length=0
+  }
+  await visit('bed',1.57,-.38,[[-10.5,24.5],[-10.5,22],[-9.5,18.5],[-12,14.5],[-14,14]])
+  await visit('climate',0,-.52,[[9.5,26],[9.5,21.5],[8.5,15],[12.5,5.5],[12.5,-3.5],[14,-13.5],[16.5,-20],[18,-21]])
+  await visit('bank',3.08,-.42,[[12.5,25.5],[13,22],[21,17],[21,11.5],[22.5,1.5],[25.5,-.5],[28,-.5],[28,-11.35]])
   await go([-4.75,27.7,0],[11,28,0],[11,24.5,0])
   await shot('entrance',-1.57,-.26)
   await go([19,24.5,-3])
@@ -70,8 +83,12 @@ try{
   await shot('blue-floor',.62,.31)
   await go([31,1,-13],[13,1,-13])
   await shot('blue-wide',-1.92,.28)
-  await go([-7,1,-13])
+  await go([24,1,-13],[24,-4.65,-13])
+  await shot('pump',1.25,.456)
+  await go([24,1,-13],[-7,1,-13])
   await shot('green-floor',-.78,.26)
+  await go([-7,-4,-13])
+  await shot('sprouts',-1.34,.265)
   await go([-7,-9,-13])
   await shot('columns',-2.78,.19)
   await go([-7,-21,-13])
@@ -80,9 +97,14 @@ try{
   await shot('orange-floor',-1.57,.25)
   await go([11,-29])
   await shot('orange',-1.08,-.15)
-  await go([29,-29,-13],[29,-21,-13],[27,-21,-13],[27,-11,-13],[23,-11,-13],[23,-6,-13],[41,-6])
+  await go([29,-29,-13])
+  await shot('distribution',1.23,.29)
+  await go([29,-21,-13],[27,-21,-13],[27,-11,-13],[23,-11,-13],[23,-6,-13],[41,-6])
   await shot('side',2.12,-.16)
-  await go([41,1],[13,1])
+  await go([41,1],[28,1])
+  await shot('filter',.97,-.21)
+  await shot('return',-2.25,-.21)
+  await go([13,1])
   await shot('blue-bridge',-1.49,-.08)
   await go([13,-13],[27,-13],[27,-21],[11,-21],[11,-37])
   await shot('orange-bridge',2.34,-.14)
@@ -90,6 +112,8 @@ try{
   await shot('gallery',-1.165,-.17)
   await go([-7,-13])
   await shot('green-cross',-3.08,-.18)
+  await go([-7,-8])
+  await shot('nursery',-1.99,-.21)
   await go([-7,1])
   await shot('green',.73,-.11)
   await go([13,1],[-19,1],[-19,15],[-15,15])

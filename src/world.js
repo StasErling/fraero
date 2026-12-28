@@ -1,4 +1,4 @@
-import {entries,opening} from './below.js'
+import {entries,opening,covers} from './below.js'
 import {sublevel} from './sublevel.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -273,12 +273,13 @@ function floor(){
   const pool3=new T.Path()
   pool3.absellipse(spring.x,-spring.z,spring.rx,spring.rz,0,tau,true)
   path.holes.push(pool,lagoon,pool3)
-  for(const {x,z} of entries){
+  const openings=entries.map(({x,z})=>[x,x+opening,z-2,z+2])
+  for(const [a,b,c,d] of [...openings,...covers]){
     const cut=new T.Path()
-    cut.moveTo(x,2-z)
-    cut.lineTo(x+opening,2-z)
-    cut.lineTo(x+opening,-2-z)
-    cut.lineTo(x,-2-z)
+    cut.moveTo(a,-c)
+    cut.lineTo(b,-c)
+    cut.lineTo(b,-d)
+    cut.lineTo(a,-d)
     cut.closePath()
     path.holes.push(cut)
   }
@@ -1029,7 +1030,7 @@ export function buildWorld(camera,pops){
   contactShadows()
   const animateBubbles=bubbles(camera,pops),animateFish=addFish(scene)
   const drift=poolToys(scene,time)
-  const showLevels=sublevel(scene,camera)
+  const showLevels=sublevel(scene,camera,time,mood)
   function animate(){
     showLevels()
     drift()

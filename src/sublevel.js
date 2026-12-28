@@ -1,5 +1,6 @@
+import {utilities} from './utilities.js'
 import * as T from 'three'
-import {entries,opening,stairs,halls,links,decks,columns,braces,upper,lower} from './below.js'
+import {equipment,entries,opening,stairs,halls,links,decks,columns,braces,upper,lower} from './below.js'
 
 const white=0xf0f6ff,stone=0xbbcbd8,slate=0x47596d,steel=0x91a7b9
 const colors=[0x0054ed,0x72c900,0xff6100]
@@ -29,6 +30,10 @@ function shadows(){
   for(const {x,z} of [...columns,...braces]){
     shade(x-.95,z-.87,2.37,3.4,.86,.34)
     shade(x-.91,z-.91,1.82,1.82,.55,.68)
+  }
+  for(const {x,z,r,w=r,d=r} of equipment){
+    shade(x-w,z-d,2*w,2*d,1.25,.44)
+    shade(x-w+.09,z-d+.09,2*w-.18,2*d-.18,.49,.61)
   }
   for(const [a,b,c,d] of halls){
     for(const x of [a,b])shade(x-.07,c,.14,d-c,.76,.98)
@@ -178,7 +183,12 @@ function batch(scene,material){
     scene.add(mesh)
     return mesh
   }
-  return {box,beam,rail,finish}
+  function solid(g,col,type=plain){
+    mat.identity()
+    rot.identity()
+    add(g,col,type)
+  }
+  return {box,beam,rail,solid,finish}
 }
 function spans(a,b,holes,make){
   for(const [start,end] of holes){
@@ -395,7 +405,7 @@ function numeral(scene,zone,x,y,z,angle,height){
   return mesh
 }
 
-export function sublevel(scene,camera){
+export function sublevel(scene,camera,time,mood){
   const material=interior()
   const access=batch(scene,material)
   for(const s of entries)entrance(access,s)
@@ -405,8 +415,11 @@ export function sublevel(scene,camera){
   links.forEach((_,i)=>passage(rooms,i))
   balconies(rooms)
   structure(rooms)
+  const surface=batch(scene,material)
+  const services=utilities(rooms,surface,scene,time,mood)
+  surface.finish().layers.set(1)
   const inside=[
-    rooms.finish(),
+    ...services,rooms.finish(),
     numeral(scene,0,33,-4,-14.93,0,2.9),
     numeral(scene,0,11.07,-10.96,-6,Math.PI/2,3),
     numeral(scene,1,-13,-4,-14.93,0,2.9),
