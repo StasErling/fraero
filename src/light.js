@@ -205,21 +205,38 @@ const mirror = new Reflector(new T.CircleGeometry(floorRadius,200),{
         vec4 moments=texture2D(shadowField,probe.xy+bump*.00057);
         vec2 distribution=moments.rb+moments.ga/255.;
         float lit=smoothstep(-.003,.003,distribution.x-probe.z+distribution.y*.26)*mood.x;
+        // See through the surface from above. Keep the strong mirror and
+        // long ripples at grazing angles, where the dome fills the view.
+        float grazing=1.-smoothstep(.12,.53,eye.y);
         vec3 normal=normalize(vec3(bump.x*.17,1.,bump.y*.2));
-        float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),3.);
-        vec2 uv=mirrorUV(projected)+bump*vec2(.025,.055);
+        float facing=mix(eye.y,dot(eye,normal),.46+.54*grazing);
+        float fresnel=pow(1.-clamp(facing,0.,1.),3.);
+        vec2 uv=mirrorUV(projected);
+        vec2 margin=min(uv,1.-uv);
+        vec2 warp=bump*vec2(.025,.055)*(.44+.56*grazing);
+        uv+=warp*smoothstep(vec2(0.),vec2(.035,.075),margin);
         vec3 reflection=texture2D(tDiffuse,uv).rgb;
-        vec2 bottom=p-eye.xz*.78+bump*.24;
+        reflection=mix(min(reflection,vec3(1.45)),reflection,grazing);
+        // The narrow pool-bed seams need a footprint even when a ripple
+        // compresses several centimetres of floor into a single pixel.
+        vec2 bottom=p-eye.xz*.78+bump*.14;
         vec2 tile=abs(fract(bottom*2.)-.5);
-        float grout=smoothstep(.47,.5,max(tile.x,tile.y));
+        vec2 blur=min(.5*fwidth(bottom*2.),vec2(.12));
+        vec2 seam=smoothstep(.465-blur,.5+blur,tile)*(.035/(.035+blur));
+        float grout=max(seam.x,seam.y);
         float caustic=rippleField(bottom*1.07).r;
+        // Two moving ripple crests can coincide within a single pixel.
+        // Roll off that peak instead of flashing a saturated white speck.
+        caustic/=1.+.54*caustic;
         float depth=smoothstep(0.,6.,10.-length(p));
         vec3 pool=mix(vec3(.008,.44,.62),vec3(.002,.23,.43),depth);
         pool+=lit*vec3(.061,.48,.29);
-        pool+=(.1*grout+caustic*(.27+.64*lit))*vec3(.62,1.,.97)*(1.-depth*.7);
+        pool+=(.075*grout+caustic*(.27+.64*lit))*vec3(.4+.22*lit,1.,.97)*(1.-depth*.7);
         pool=mix(pool,pool*vec3(.35,.52,.86)+vec3(.0,.09,.13)*caustic,mood.w+.35*mood.z);
-        vec3 c=mix(pool,reflection,.22+.62*fresnel);
-        c+=pow(clamp(waves.r*.69,0.,1.),4.)*(.46+lit*1.5);
+        float reflectance=mix(.035+.052*mood.x,.2,grazing)+(.39+.25*grazing)*fresnel;
+        vec3 c=mix(pool,reflection,reflectance);
+        float crest=waves.r/(1.+waves.r);
+        c+=crest*crest*vec3(.52+.48*lit,.95,1.)*(.105+lit*.92);
         c+=pow(max(0.,dot(reflect(-eye,normal),skySun)),290.)*4.*lit;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -280,7 +297,7 @@ export function water(scene, camera, sun) {
 export const tile = new T.MeshPhongMaterial({color:0xe6f5f8,shininess:55,specular:0x97bfd2})
 tile.onBeforeCompile=shader=>{
   const uniforms=mirror.material.uniforms
-  Object.assign(shader.uniforms,reprojection,{reflected:uniforms.tDiffuse,projector:uniforms.textureMatrix,clock:time,grain:{value:noise},shade:{value:shade}})
+  Object.assign(shader.uniforms,reprojection,{reflected:uniforms.tDiffuse,projector:uniforms.textureMatrix,clock:time,ripples:{value:ripples},shade:{value:shade}})
   shader.vertexShader='varying vec3 floorPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
     #include <project_vertex>
     floorPoint=(modelMatrix*vec4(transformed,1.)).xyz;
@@ -288,7 +305,7 @@ tile.onBeforeCompile=shader=>{
   shader.fragmentShader=mirrorUV+`
     varying vec3 floorPoint;
     uniform mat4 projector;
-    uniform sampler2D reflected,grain,shade;
+    uniform sampler2D reflected,ripples,shade;
     uniform float clock;
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec2 p=floorPoint.xz;
@@ -304,7 +321,8 @@ tile.onBeforeCompile=shader=>{
       outgoingLight=mix(outgoingLight,sheen,.07+.21*pow(1.-normalize(cameraPosition-floorPoint).y,3.));
     }
     float edge=min(length(p)-10.,length((p-vec2(0.,21.))*vec2(.8,1.))-5.4);
-    float shimmer=texture2D(grain,p*.014+clock*.002).r;
+    vec2 swell=texture2D(ripples,p*.073+clock*vec2(.005,.002)).gb;
+    float shimmer=.36+.14*(swell.x+swell.y);
     outgoingLight+=vec3(.02,.21,.23)*shimmer*(1.-smoothstep(0.,2.,edge));
     #include <opaque_fragment>
   `)
@@ -312,21 +330,32 @@ tile.onBeforeCompile=shader=>{
 
 export function glass(tint,opacity,bubble=false,bandStrength=.22) {
   return new T.ShaderMaterial({
-    uniforms:{...weatherSky,tint:{value:new T.Color(tint)},density:{value:opacity},soap:{value:bubble?1:0}},
+    defines:bubble?{SOAP_FILM:1}:{},
+    uniforms:{...weatherSky,tint:{value:new T.Color(tint)},density:{value:opacity},soap:{value:bubble?1:0},focus:{value:-1}},
     side:bubble?T.FrontSide:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:`
       varying vec3 N,P;
+      #ifdef SOAP_FILM
+        uniform int focus;
+        varying float selected;
+      #endif
       void main(){
         N=mat3(modelMatrix)*normal;
         vec4 local=vec4(position,1.);
         #ifdef USE_INSTANCING
           local=instanceMatrix*local;
         #endif
+        #ifdef SOAP_FILM
+          selected=float(gl_InstanceID==focus);
+        #endif
         P=(modelMatrix*local).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
     fragmentShader:skyGLSL+`
       varying vec3 N,P;
+      #ifdef SOAP_FILM
+        varying float selected;
+      #endif
       uniform vec3 tint;
       uniform float density,soap;
       void main(){
@@ -339,6 +368,10 @@ export function glass(tint,opacity,bubble=false,bandStrength=.22) {
         vec3 c=mix(tint*(1.-.58*mood.w-.26*mood.z),daylight(r),.22+.35*rim);
         c+=soap*(.16+.16*cos(vec3(1.,3.,5.)+rim*14.));
         float f=pow(rim,2.5);
+        #ifdef SOAP_FILM
+          // A pearl edge on the soap film instead of a permanent crosshair.
+          f+=selected*.55*smoothstep(.35,.76,rim);
+        #endif
         c+=vec3(shine*1.6+f*.68+band)*(1.-.47*mood.w-.15*mood.z);
         gl_FragColor=vec4(c,min(.98,density+f*.67+shine+band*.56));
         #include <colorspace_fragment>

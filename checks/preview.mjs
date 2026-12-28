@@ -7,9 +7,10 @@ import {chromium} from 'playwright-core'
 const script=await readFile('src/main.js','utf8')
 const bundle=await build({stdin:{resolveDir:process.cwd()+'/src',contents:script+`
   import {mood} from './climate.js'
+  import {vistaEnabled} from './vista.js'
   window.probe=()=>({
     position:camera.position.toArray(), angles:[yaw,pitch], flying,
-    climate:cycle.target, auto:cycle.auto, light:mood.value.toArray()
+    climate:cycle.target, auto:cycle.auto, light:mood.value.toArray(), vista:vistaEnabled.value
   })
   window.advance=seconds=>{
     for(let i=0;i<seconds*4;i++)cycle.tick(.25)
@@ -24,7 +25,7 @@ try{
   page.on('pageerror',e=>{errors.push(String(e));console.error(e)})
   page.on('console',m=>{if(/GL_INVALID|WebGLProgram|WebGLRenderer: Error/.test(m.text()))errors.push(m.text())})
   const html=await readFile('src/index.html','utf8')
-  await page.setContent(html.replace('/* scene */',()=>bundle.outputFiles[0].text))
+  await page.setContent(html.replace('/* scene */',()=>bundle.outputFiles[0].text),{timeout:45000})
   const read=()=>page.evaluate(()=>probe())
   const advance=seconds=>page.evaluate(n=>window.advance(n),seconds)
   const press=key=>page.keyboard.press(key)
@@ -42,6 +43,12 @@ try{
   await page.waitForFunction(()=>document.pointerLockElement)
   await press('KeyP')
   await page.waitForFunction(()=>!document.pointerLockElement&&document.activeElement.id==='command')
+  assert.equal(start.vista,true)
+  await command('/vista')
+  assert.deepEqual(await read(),{...start,vista:false})
+  assert.equal(await page.isVisible('#controls'),false)
+  await command('/vista')
+  assert.deepEqual(await read(),start)
   await command('/fly')
   assert.equal(await page.isVisible('#controls'),false)
   await command('/aero')

@@ -55,6 +55,8 @@ const states={
 }
 
 export const climates=Object.keys(states)
+// Previous and next panel in the weather atlas, followed by fade progress.
+export const weatherDisplay={value:new Vector3()}
 export const climateLabel=id=>states[id].label
 // x sunlight, y warm interior lighting, z downpour, w moonlight.
 export const mood={value:new Vector4(1,0,0,0)}
@@ -97,6 +99,8 @@ export function climate(sun,fill,fog){
   apply()
   function begin(id,seconds){
     // Sample the actual in-between light, even when changing previews rapidly.
+    const panel=weatherDisplay.value
+    panel.set(panel.z<.5?panel.x:panel.y,climates.indexOf(id),0)
     start=snapshot(current)
     target=id
     elapsed=0
@@ -115,7 +119,8 @@ export function climate(sun,fill,fog){
     const wasFading=elapsed<duration
     elapsed+=dt
     if(wasFading){
-      blend(current,start,states[target],MathUtils.smoothstep(elapsed,0,duration))
+      weatherDisplay.value.z=MathUtils.smoothstep(elapsed,0,duration)
+      blend(current,start,states[target],weatherDisplay.value.z)
       apply()
     }
     if(auto && elapsed>=duration+states[target].hold){

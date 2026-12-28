@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { floorRadius, basins } from './site.js'
+import { walkRadius, basins } from './site.js'
 
 const { PI, sin, cos, atan2, asin } = Math
 const tau=2*PI
@@ -231,7 +231,7 @@ for(const {rows,style,width,stairs} of paths){
 }
 
 export function elevation(x,z,current){
-  if(x*x+z*z>(floorRadius-.55)**2)return null
+  if(x*x+z*z>walkRadius**2)return null
   let y=null
   if(current<.23 && x*x+z*z>10.33**2 && Math.hypot(x/7.09,(z-21)/5.76)>1
     && Math.hypot((x-spring.x)/(spring.rx+.34),(z-spring.z)/(spring.rz+.34))>1

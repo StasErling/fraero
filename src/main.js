@@ -6,6 +6,8 @@ import { climate } from './climate.js'
 import { previewPanel } from './preview.js'
 import { domeHeight, domeRadius } from './site.js'
 import { illumination } from './sunlight.js'
+import { connectTerminal } from './terminal.js'
+import { bubblePops } from './bubbles.js'
 
 const help=document.getElementById('help')
 const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'})
@@ -31,10 +33,20 @@ const sun=daylight(scene)
 const cycle=climate(sun,fillLight,scene.fog)
 const updateRain=rainOnDome(scene)
 water(scene,camera,sun)
-const animateBubbles=buildWorld(camera)
-const renderView=illumination(renderer,scene,camera,sun)
+const pops=bubblePops(camera,time)
+const animateBubbles=buildWorld(camera,pops)
+const brightness={value:1}
+const {renderView,visibleAt}=illumination(renderer,scene,camera,sun,brightness)
 
 const keys=new Set()
+const center=new T.Vector2(),cursor=new T.Vector2()
+let hovering=false
+function track(e){
+  if(document.pointerLockElement===canvas)return center
+  const rect=canvas.getBoundingClientRect()
+  hovering=true
+  return cursor.set(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height)
+}
 const pos=new T.Vector3(-4.75,0,27.7)
 let yaw=-.36,pitch=.045,drag=false
 let flying=false,savedYaw,savedPitch
@@ -52,14 +64,28 @@ function setFlight(active){
     pitch=savedPitch
   }
 }
-const preview=previewPanel(cycle,setFlight,canvas,()=>{keys.clear();drag=false})
+const preview=previewPanel(cycle,setFlight,canvas,()=>{keys.clear();drag=false},camera,brightness)
+const pc=connectTerminal(canvas,camera,()=>{
+  keys.clear()
+  drag=false
+  help.style.opacity=0
+})
 function reset(){
   keys.clear()
   drag=false
-  help.style.opacity=preview.open||flying?0:1
+  hovering=false
+  help.style.opacity=preview.open||flying||pc.open?0:1
 }
 addEventListener('keydown',e=>{
+  if(pc.open){
+    pc.key(e)
+    return
+  }
   if(preview.key(e))return
+  if(e.code==='KeyE'&&!e.repeat&&!flying&&pc.enter()){
+    e.preventDefault()
+    return
+  }
   keys.add(e.code)
   if(e.code.startsWith('Key'))help.style.opacity=0
 })
@@ -69,13 +95,17 @@ document.addEventListener('pointerlockchange',()=>{
   if(document.pointerLockElement)help.style.opacity=0
   else reset()
 })
-canvas.addEventListener('pointerdown',()=>{
+canvas.addEventListener('pointermove',track)
+canvas.addEventListener('pointerleave',()=>hovering=false)
+canvas.addEventListener('pointerdown',e=>{
+  if(pc.open||preview.open||!e.isPrimary||e.button!==0)return
+  pops.pop(track(e),visibleAt)
   drag=true
-  canvas.requestPointerLock?.()?.catch(()=>{})
+  if(!document.pointerLockElement)canvas.requestPointerLock?.()?.catch(()=>{})
 })
 addEventListener('pointerup',()=>drag=false)
 addEventListener('mousemove',e=>{
-  if(preview.open||(!document.pointerLockElement&&!drag))return
+  if(pc.open||preview.open||(!document.pointerLockElement&&!drag))return
   yaw-=e.movementX*.002
   pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.47,1.47)
 })
@@ -123,14 +153,22 @@ function frame(now){
   // The first RAF timestamp can predate the end of scene construction.
   const delta=(now-(previous??now))/1000
   previous=now
+  if(pc.open){
+    requestAnimationFrame(frame)
+    return
+  }
   const dt=Math.min(.05,delta)
   time.value+=dt
   if(!document.hidden)cycle.tick(Math.min(delta,.25))
   updateRain()
   if(preview.open)preview.refresh()
   input(dt)
+  pc.prompt(!flying&&!preview.open)
   animateBubbles()
+  const pointer=document.pointerLockElement===canvas?center:hovering?cursor:null
+  pops.aim(preview.open?null:pointer)
   renderView()
+  preview.afterRender()
   if(delta<.25 && !document.hidden){
     elapsed+=delta
     frames++

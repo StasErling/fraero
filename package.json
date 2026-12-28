@@ -1,7 +1,7 @@
 {
   "scripts": {
     "build": "node build.mjs",
-    "check": "node checks/world.mjs && node checks/preview.mjs"
+    "check": "node checks/world.mjs && node checks/preview.mjs && node checks/bubbles.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { tower } from './paths.js'
 import { time } from './light.js'
+import { portholes } from './site.js'
 
 const {PI,cos,sin}=Math
 const tau=2*PI
@@ -65,6 +66,13 @@ function anatomy(){
 // the bends keeps the shoal moving nose-first, with no reset at either end.
 const half=5.36,bend=.19,lap=4*half+tau*bend
 export function swimPoint(f,t,out){
+  if(f.port){
+    const {x,y,z,yaw,r}=f.port
+    const a=t*f.speed+f.start
+    const u=f.span*r*cos(a),depth=-.358+.146*sin(a)
+    return out.set(x+u*cos(yaw)+depth*sin(yaw),y+f.y+.056*sin(t*.72+f.phase),
+      z-u*sin(yaw)+depth*cos(yaw))
+  }
   const w=t*f.speed+f.start
   let a,r
   if(!f.round){
@@ -200,11 +208,14 @@ const fragmentShader=`
     c+=vec3(.53,.71,.83)*(id>3.5?.22:1.)*flash;
     c+=vec3(.098,.23,.26)*pow(1.-clamp(dot(n,eye),0.,1.),3.);
     // Length of the eye ray in water, from this fragment to the front glass.
-    vec2 d=P.xz-mix(vec2(0.),vec2(${tower.x.toFixed(2)},${tower.z.toFixed(2)}),water);
-    float r=mix(13.23,2.96,water);
-    float b=dot(d,eye.xz),a=max(.00001,dot(eye.xz,eye.xz));
-    float path=(sqrt(max(0.,b*b+a*(r*r-dot(d,d))))-b)/a;
-    c=mix(vec3(.009,.225,.43),c,exp(-vec3(.52,.265,.165)*path*mix(1.8,1.,water)));
+    float path=.39;
+    if(water<1.5){
+      vec2 d=P.xz-mix(vec2(0.),vec2(${tower.x.toFixed(2)},${tower.z.toFixed(2)}),water);
+      float r=mix(13.23,2.96,water);
+      float b=dot(d,eye.xz),a=max(.00001,dot(eye.xz,eye.xz));
+      path=(sqrt(max(0.,b*b+a*(r*r-dot(d,d))))-b)/a*mix(1.8,1.,water);
+    }
+    c=mix(vec3(.009,.225,.43),c,exp(-vec3(.52,.265,.165)*path));
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`
@@ -213,18 +224,28 @@ export function addFish(scene){
   const all=shoals()
   const material=new T.ShaderMaterial({uniforms:{clock:time},side:T.DoubleSide,vertexShader,fragmentShader})
   const base=anatomy()
-  const groups=[false,true].map(round=>{
-    const fish=all.filter(f=>f.round===round)
+  function group(fish,region,bounds){
     const g=base.clone()
     g.setAttribute('traits',new T.InstancedBufferAttribute(new Float32Array(
-      fish.flatMap(f=>[f.style,f.phase,+round])),3))
+      fish.flatMap(f=>[f.style,f.phase,region])),3))
     const mesh=new T.InstancedMesh(g,material,fish.length)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    mesh.boundingSphere=round?new T.Sphere(new T.Vector3(tower.x,6.6,tower.z),7.1)
-      :new T.Sphere(new T.Vector3(-3.2,2.2,11.5),6.3)
+    mesh.boundingSphere=bounds
+    if(region===2)mesh.layers.set(1)
     scene.add(mesh)
     return {mesh,fish}
-  })
+  }
+  const little=portholes.flatMap((port,id)=>Array.from({length:6},(_,i)=>({
+    port,phase:i*2.7+id,start:i*2.2+id,speed:(i%2?-.62:.49)+i*.033,
+    y:(i-2.5)*.177,span:.53-.036*Math.abs(i-2),length:i===2?.37:.217,style:(i+id)%3
+  })))
+  const bounds=new T.Sphere().setFromPoints(portholes.map(p=>new T.Vector3(p.x,p.y,p.z)))
+  bounds.radius+=1.5
+  const groups=[
+    group(all.filter(f=>!f.round),0,new T.Sphere(new T.Vector3(-3.2,2.2,11.5),6.3)),
+    group(all.filter(f=>f.round),1,new T.Sphere(new T.Vector3(tower.x,6.6,tower.z),7.1)),
+    group(little,2,bounds)
+  ]
   const pos=new T.Vector3(),forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3()
   const vertical=new T.Vector3(0,1,0),m=new T.Matrix4(),scale=new T.Vector3()
   return ()=>{

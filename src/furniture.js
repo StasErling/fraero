@@ -123,5 +123,5 @@ export function seating({add,cylinder,arc,obstacles,white,silver,mint,shrub}){
     shrub(x,.74,z,.242,8)
     obstacles.push({x,z,r:.54,top:1.04})
   }
-  return {seat,table}
+  return {seat,table,material}
 }

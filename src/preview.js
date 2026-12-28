@@ -1,4 +1,5 @@
 import {climates,climateLabel} from './climate.js'
+import {vistaEnabled} from './vista.js'
 
 // Small, self-contained illustrations for the offline build.
 function landscape(id){
@@ -31,12 +32,45 @@ function landscape(id){
 }
 
 // Local preview controls only. Never evaluate input or persist it in storage.
-export function previewPanel(cycle,setFlight,canvas,clearInput){
+export function previewPanel(cycle,setFlight,canvas,clearInput,camera,brightness){
   const panel=document.querySelector('dialog')
   const byId=id=>document.getElementById(id)
   const input=byId('command'),notice=byId('notice')
   const auto=byId('auto'),fly=byId('fly')
   let enabled=false,flying=false,resume=false,last=''
+  function slider(id,resetId,unit,apply){
+    const field=byId(id),output=field.nextElementSibling
+    field.oninput=()=>{
+      output.value=field.value+unit
+      apply(field.valueAsNumber)
+    }
+    byId(resetId).onclick=()=>{field.value=field.defaultValue;field.oninput()}
+  }
+  slider('fov','resetFov','°',n=>{camera.fov=n;camera.updateProjectionMatrix()})
+  slider('brightness','resetBrightness','%',n=>{brightness.value=(n/100)**2})
+
+  // Capture the finished WebGL buffer before the browser discards it.
+  // No DOM overlays, permanent preserveDrawingBuffer or extra render pass.
+  let pending=false
+  const snap=byId('snap')
+  snap.onclick=()=>{
+    if(!enabled||snap.disabled)return
+    pending=snap.disabled=true
+  }
+  function afterRender(){
+    if(!pending)return
+    pending=false
+    canvas.toBlob(blob=>{
+      snap.disabled=false
+      if(!blob){notice.textContent='Не удалось сохранить кадр';return}
+      const link=document.createElement('a')
+      link.href=URL.createObjectURL(blob)
+      link.download='Fraero-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png'
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+      notice.textContent='Снимок готов · '+canvas.width+' × '+canvas.height
+    },'image/png')
+  }
   const cards=climates.map((id,i)=>{
     const button=document.createElement('button')
     button.innerHTML=landscape(id)+'<kbd>'+(i+1)+'</kbd>'+(i?climateLabel(id):'Лето')
@@ -90,7 +124,10 @@ export function previewPanel(cycle,setFlight,canvas,clearInput){
     const cmd=input.value.trim().toLowerCase().replace(/^[/\.]/,'')
     input.value=notice.textContent=''
     if(!cmd)return close()
-    if(cmd==='aero'||cmd==='фукщ'){
+    if(cmd==='vista'||cmd==='мшыеф'){
+      vistaEnabled.value=!vistaEnabled.value
+      notice.textContent=vistaEnabled.value?'Терминал у бассейна · Vista':'Терминал у бассейна · Погода'
+    }else if(cmd==='aero'||cmd==='фукщ'){
       enabled=true
       refresh()
     }else if(!enabled){
@@ -103,7 +140,7 @@ export function previewPanel(cycle,setFlight,canvas,clearInput){
     }else if(['auto','fly','walk',...climates].includes(cmd)){
       choose(cmd)
     }else{
-      notice.textContent='day · rain · clear · sunset · night · dawn · auto · fly · walk · off'
+      notice.textContent='day · rain · clear · sunset · night · dawn · auto · fly · walk · vista · off'
     }
     if(panel.open)input.focus()
   }
@@ -116,7 +153,9 @@ export function previewPanel(cycle,setFlight,canvas,clearInput){
     }
     // Let shortcuts work alongside the buttons, but never inside a command.
     if(!enabled||(panel.open&&input.value))return panel.open
-    if(e.code==='KeyF'){
+    if(e.code==='F8'){
+      if(!e.repeat)snap.click()
+    }else if(e.code==='KeyF'){
       if(!e.repeat)toggle()
     }else if(/^Digit[0-6]$/.test(e.code)){
       if(!e.repeat)choose(climates[Number(e.code[5])-1]??'auto')
@@ -124,5 +163,5 @@ export function previewPanel(cycle,setFlight,canvas,clearInput){
     e.preventDefault()
     return true
   }
-  return {key,refresh,get open(){return panel.open}}
+  return {key,refresh,afterRender,get open(){return panel.open}}
 }

@@ -6,6 +6,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   import {OrthographicCamera,Matrix4,Vector3} from 'three'
   import {scene,buildWorld} from './src/world.js'
   import {time} from './src/light.js'
+  import {domeRadius,walkRadius,portholes} from './src/site.js'
   import {checkGlass} from './checks/glass.js'
   import {paths,decks,obstacles,elevation,halo,tower} from './src/paths.js'
   // The first pass sees the complete close-up mesh. From this camera the
@@ -13,7 +14,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   const camera=new OrthographicCamera(-80,80,80,-80,.1,220)
   camera.position.z=100
   const advance=buildWorld(camera)
-  window.level={scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3,checkGlass}
+  window.level={scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3,checkGlass,domeRadius,walkRadius,portholes}
 `},bundle:true,write:false})
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
@@ -28,7 +29,7 @@ try{
 }finally{await browser.close()}
 
 function inspect(){
-  const {scene,paths,decks,obstacles,elevation,halo}=window.level
+  const {scene,paths,decks,obstacles,elevation,halo,domeRadius,walkRadius}=window.level
   const issues={}
   function report(name,x,y,z){
     const item=issues[name]??={count:0,examples:[],sites:[]}
@@ -93,8 +94,8 @@ function inspect(){
 
   // Intersect every triangle with a vertical lattice. Several walkable levels
   // can occupy one column. Check surfaces up to head height on each one.
-  const scale=5,stride=650
-  const key=(i,j)=>(i+325)+(j+325)*stride
+  const scale=5,limit=Math.ceil((domeRadius+2)*scale),stride=2*limit+3
+  const key=(i,j)=>(i+limit+1)+(j+limit+1)*stride
   const columns=new Array(stride*stride)
   let samples=0
   function sample(i,j,level){
@@ -105,7 +106,7 @@ function inspect(){
     list.push({y,floor:false})
     samples++
   }
-  for(let i=-290;i<=290;i++)for(let j=-290;j<=290;j++)sample(i,j,0)
+  for(let i=-limit;i<=limit;i++)for(let j=-limit;j<=limit;j++)sample(i,j,0)
   for(const {x,y,z,r} of decks){
     for(let i=Math.ceil((x-r)*scale);i<=(x+r)*scale;i++)
       for(let j=Math.ceil((z-r)*scale);j<=(z+r)*scale;j++)sample(i,j,y)
@@ -140,6 +141,16 @@ function inspect(){
       if(![k,k-1,k+1,k-stride,k+stride].some(n=>ground[n]))report(name+' unreachable',p.x,0,p.z)
     }
   }
+  // Never count the sill or lawn as walkable, but require an opaque surface
+  // below the sightline between the last step and the grass beyond the glass.
+  let rimSamples=0
+  for(let i=-limit;i<=limit;i++)for(let j=-limit;j<=limit;j++){
+    const r=Math.hypot(i/scale,j/scale)
+    if(r<=walkRadius+.00001||r>domeRadius+2)continue
+    if(columns[key(i,j)])report('walkable beyond rail',i/scale,0,j/scale)
+    columns[key(i,j)]=[{y:0,rim:true,floor:false}]
+    rimSamples++
+  }
   let meshes=0
   for(const mesh of scene.children){
     if(!mesh.isMesh||mesh.isInstancedMesh)continue
@@ -160,8 +171,8 @@ function inspect(){
       if(Math.max(ay,by,cy)<-.22||Math.min(ay,by,cy)>25)continue
       const det=(bx-ax)*(cz-az)-(bz-az)*(cx-ax)
       if(Math.abs(det)<1e-10)continue
-      const x0=Math.max(-290,Math.ceil(Math.min(ax,bx,cx)*scale)),x1=Math.min(290,Math.floor(Math.max(ax,bx,cx)*scale))
-      const z0=Math.max(-290,Math.ceil(Math.min(az,bz,cz)*scale)),z1=Math.min(290,Math.floor(Math.max(az,bz,cz)*scale))
+      const x0=Math.max(-limit,Math.ceil(Math.min(ax,bx,cx)*scale)),x1=Math.min(limit,Math.floor(Math.max(ax,bx,cx)*scale))
+      const z0=Math.max(-limit,Math.ceil(Math.min(az,bz,cz)*scale)),z1=Math.min(limit,Math.floor(Math.max(az,bz,cz)*scale))
       for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
         const list=columns[key(i,j)]
         if(!list)continue
@@ -173,13 +184,13 @@ function inspect(){
         for(const p of list){
           const dy=h-p.y
           if(!mat.transparent&&!foliage&&Math.abs(dy)<.2)p.floor=true
-          if(dy>(foliage?1.44:.25)&&dy<1.92)report('clearance '+label+' @ '+p.y.toFixed(1),x,h,z)
+          if(!p.rim&&dy>(foliage?1.44:.25)&&dy<1.92)report('clearance '+label+' @ '+p.y.toFixed(1),x,h,z)
         }
       }
     }
   }
-  for(let i=-290;i<=290;i++)for(let j=-290;j<=290;j++){
-    for(const p of columns[key(i,j)]??[])if(!p.floor)report('missing floor',i/scale,p.y,j/scale)
+  for(let i=-limit;i<=limit;i++)for(let j=-limit;j<=limit;j++){
+    for(const p of columns[key(i,j)]??[])if(!p.floor)report(p.rim?'gap at dome':'missing floor',i/scale,p.y,j/scale)
   }
   const glassTriangles=window.level.checkGlass(scene,report,window.level.advance)
   // Sample longer than the slowest lap. At each pose allow for both extrema
@@ -189,7 +200,8 @@ function inspect(){
   const matrix=new Matrix4(),point=new Vector3()
   let fish=0
   for(const mesh of schools)fish+=mesh.count
-  if(schools.length!==2||!fish)report('missing school',0,0,0)
+  const regions=new Set(schools.filter(m=>m.count).map(m=>m.geometry.attributes.traits.getZ(0)))
+  if(regions.size!==3||!fish)report('missing school',0,0,0)
   for(let step=0;step<240;step++){
     time.value=step*.25
     advance()
@@ -205,6 +217,15 @@ function inspect(){
             point.z+=sign*stroke
             point.applyMatrix4(matrix)
             const {x,y,z}=point
+            if(round===2){
+              const inside=window.level.portholes.some(p=>{
+                const u=(x-p.x)*Math.cos(p.yaw)-(z-p.z)*Math.sin(p.yaw)
+                const d=(x-p.x)*Math.sin(p.yaw)+(z-p.z)*Math.cos(p.yaw)
+                return d>-.766&&d<0&&Math.hypot(u,y-p.y)<p.r-.055
+              })
+              if(!inside)report('fish outside porthole',x,y,z)
+              continue
+            }
             const r=round?Math.hypot(x-tower.x,z-tower.z):Math.hypot(x,z)
             const a=Math.atan2(z,x)
             const inside=round?r<2.814&&y>.19&&y<13:r>12.16&&r<13.22&&y>.47&&y<3.96&&a>1.33&&a<2.33
@@ -214,5 +235,5 @@ function inspect(){
       }
     }
   }
-  return {summary:{meshes,obstacles:obstacles.length,paths:paths.length,decks:decks.length,samples,fish,glassTriangles},issues}
+  return {summary:{meshes,obstacles:obstacles.length,paths:paths.length,decks:decks.length,samples,rimSamples,fish,glassTriangles},issues}
 }

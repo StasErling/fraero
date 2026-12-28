@@ -1,6 +1,9 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { seating, fabrics } from './furniture.js'
+import { poolside } from './poolside.js'
+import { addDetails } from './details.js'
+import { reefWall, portholes } from './site.js'
 import { glass, tile, time } from './light.js'
 import { lamps, mood } from './climate.js'
 import { enamel,chrome,glints } from './optics.js'
@@ -8,9 +11,10 @@ import { nursery } from './leaves.js'
 import { fitTrees } from './clearance.js'
 import { aquariumMaterial, seabed } from './aquarium.js'
 import { addFish } from './fish.js'
+import { poolToys, clearOfFloats } from './inflatables.js'
 import { decks, paths, tower, spring, middle, upper, obstacles, barrier,
   outer, halo, orchard, tideTower, terrace, crown } from './paths.js'
-import { floorRadius, domeHeight, domeRadius, basins, roofHeight } from './site.js'
+import { floorRadius, railRadius, domeHeight, domeRadius, basins, roofHeight } from './site.js'
 
 export const scene = new T.Scene()
 const pi=Math.PI, tau=2*pi, sin=Math.sin, cos=Math.cos
@@ -56,7 +60,7 @@ function finish(source=batches){
     const groups=new Map()
     for(const g of parts){
       let key=0
-      if(parts.length>100){
+      if(parts.length>100||mat===upholstery){
         if(!g.boundingBox)g.computeBoundingBox()
         const centre=g.boundingBox.getCenter(new T.Vector3())
         key=source===batches?zone(centre.x,centre.z):zone(centre.x*.5,centre.z*.5)
@@ -221,8 +225,17 @@ function dome(){
   for(const t of [.18,.43,.69,.93,1.16,1.36,1.5]){
     arc(0,domeHeight*sin(t),0,domeRadius*cos(t),0,tau,.085,shell)
   }
-  wall(0,4.4,0,domeRadius-.45,8.8,0,tau,glass(0x89e6ff,.06))
-  // Hills overlap the foot of the dome from every angle.
+  wall(0,4.4,0,floorRadius,8.8,0,tau,glass(0x89e6ff,.06,false,.055))
+  // Seat the glass and the ribs in one sill. Overlap the tile and the
+  // outside ground so chords with different segment counts leave no cracks.
+  const sill=[
+    [domeRadius+.25,-.28],[domeRadius+.25,.04],[domeRadius+.2,.1],
+    [floorRadius-.05,.1],[floorRadius-.1,.05],[floorRadius-.1,-.08]
+  ]
+  add(new T.LatheGeometry(sill.map(([r,y])=>new T.Vector2(r,y)),264),shell)
+  // A continuous slope beneath the separate hills, visible through the glass.
+  const lawn=[[180,-4],[94,-1.7],[73,-.38],[domeRadius,-.12]]
+  add(new T.LatheGeometry(lawn.map(([r,y])=>new T.Vector2(r,y)),176),meadow)
   for(let i=0;i<34;i++){
     const a=tau*i/34,r=domeRadius+44+rand()*29
     const hill=new T.SphereGeometry(1,40,11,0,tau,0,pi*.5)
@@ -272,11 +285,18 @@ function floor(){
   ground.layers.set(1)
   ground.receiveShadow=true
   scene.add(ground)
-  arc(0,0,21,6.75,0,tau,.115,white,5.4)
-  arc(0,.026,21,6.91,0,tau,.036,lime,5.55)
+  // Sample both lips on the same closed ellipse. The thinner accent used
+  // fewer segments and left intermittent slivers of tile between the tubes.
+  for(const [offset,height,width,material] of [[0,0,.115,white],[.139,.026,.036,lime]]){
+    const points=Array.from({length:64},(_,i)=>{
+      const a=i*tau/64
+      return v((6.75+offset)*cos(a),height,21+(5.4+offset)*sin(a))
+    })
+    add(new T.TubeGeometry(new T.CatmullRomCurve3(points,true),160,width,10,true),material,0,0,0,material===lime)
+  }
   arc(0,0,0,10,0,tau,.16,white)
   arc(0,.01,0,10.22,0,tau,.045,blue)
-  rail(0,0,0,floorRadius-.2,0,tau)
+  rail(0,0,0,railRadius,0,tau)
   for(const x of [3.05,3.77]){
     const z=21+5.4*Math.sqrt(1-(x/6.75)**2)
     tube([v(x,-.45,z-.55),v(x,.48,z-.55),v(x,.71,z-.42),v(x,.79,z),
@@ -296,24 +316,49 @@ function floor(){
     [-20,-24.4,1.45,3.8],[22,-23.8,1.92,5.3],[29,-16,1.78,4.7]
   ])planter(x,z,r,h)
 }
-const {seat,table}=seating({add,cylinder,arc,obstacles,white,silver,mint,shrub})
+const {seat,table,material:upholstery}=seating({add,cylinder,arc,obstacles,white,silver,mint,shrub})
 function lounge(){
-  for(const s of [-1,1]){
-    seat(s*6.4,29.7,-s*2.84,fabrics.lime)
-    seat(s*8.6,29,-s*2.07,fabrics.lagoon)
-    table(s*7,28.2)
+  // Two quiet banks, with an unobstructed walk through the colonnade.
+  const southTable=[-12.72,35.63],eastSeat=[48.2,16.98,-1.92]
+  seat(-14.21,35.12,.31,fabrics.lime)
+  seat(-11.74,34.48,-.38,fabrics.lagoon)
+  table(...southTable)
+  seat(...eastSeat,fabrics.ocean)
+  seat(49.76,15.23,-1.41,fabrics.mint)
+  table(48.08,15.27)
+  poolside(scene,...eastSeat,...southTable)
+  // The slab overhangs the whole collar at each end of the colonnade.
+  const first=1.16,last=2.16,start=first-.04,end=last+.04
+  balcony(23,35,start,end,5.6)
+  // Soft green lacquer with some fill from the pool below the shade.
+  const support=paint(0x9edd34)
+  support.onBeforeCompile=shader=>{
+    shader.uniforms.mood=mood
+    shader.fragmentShader='uniform vec4 mood;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      outgoingLight-=.32*reflectedLight.directDiffuse;
+      outgoingLight+=(diffuseColor.rgb*.22+vec3(.04,.115,.14)*edge*edge)*(.17+.83*mood.x);
+      #include <opaque_fragment>
+    `)
   }
-  // Each rib terminates on a column with a collar and a planted foot.
-  balcony(23,35,1.16,2.16,5.6)
   for(let i=0;i<=6;i++){
-    const a=1.16+i/6,x=32*cos(a),z=32*sin(a)
-    cylinder(x,2.5,z,.33,5,lime,.48)
+    const a=first+(last-first)*i/6,x=32*cos(a),z=32*sin(a)
+    cylinder(x,2.34,z,.33,4.68,support,.47)
     planter(x,z,i%2?1.06:.93,0,0,true)
-    arc(x,4.7,z,.49,0,tau,.042,white)
-    arc(x,4.59,z,.475,0,tau,.023,light)
-    tube([v(x,4.91,z),v(23*cos(a),4.91,23*sin(a))],.11,lime)
+    const collar=new T.LatheGeometry([[.461,4.62],[.502,4.65],[.509,4.72],
+      [.534,4.79],[.598,4.85],[.728,4.91],[.746,4.98]].map(p=>new T.Vector2(...p)),32)
+    add(collar,white,x,0,z)
+    arc(x,4.646,z,.49,0,tau,.024,silver)
+    arc(x,4.594,z,.467,0,tau,.024,light)
+    tube([v(x,4.91,z),v(23.05*cos(a),4.91,23.05*sin(a))],.11,lime)
   }
-  for(const r of [24,27,30,34]) arc(0,4.94,0,r,1.17,2.15,.049,light)
+  // Return the underside trim across both ends, including the strip lights.
+  for(const a of [start,end]){
+    const across=(r,y)=>v(r*cos(a),y,r*sin(a))
+    tube([across(23,4.97),across(35,4.97)],.061,mint)
+    tube([across(23,5.12),across(35,5.12)],.085,white)
+  }
+  for(const r of [24,27,30,34])arc(0,4.94,0,r,start,end,.049,light)
 }
 const stream=paint(0x00d9eb,0xffffff)
 stream.onBeforeCompile=shader=>{
@@ -625,17 +670,43 @@ function crossings(){
   }
 }
 
-function screen(x,z,r,a,b,width,h,mat,recess=false){
+function screen(x,z,r,a,b,width,h,mat,recess=false,windows=[]){
   const inner=r-width/2,outer=r+width/2
-  function section(r1,r2,y,depth){
+  function section(r1,r2,y,depth,from=a,to=b){
     const shape=new T.Shape()
-    shape.absarc(0,0,r2,-a,-b,true)
-    shape.absarc(0,0,r1,-b,-a,false)
+    shape.absarc(0,0,r2,-from,-to,true)
+    shape.absarc(0,0,r1,-to,-from,false)
     shape.closePath()
     const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:48})
     add(geo.rotateX(-pi/2),mat,x,y,z)
   }
-  if(recess){
+  if(windows.length){
+    // Leave the inner skin intact. Each pair of curved strips meets the
+    // round opening exactly in the plane of the corresponding glass rim.
+    section(inner,inner+.095,0,h)
+    section(inner+.095,outer,0,.2)
+    section(inner+.095,outer,h-.16,.16)
+    let start=a
+    for(const port of windows){
+      const half=Math.asin(port.r/outer)
+      section(outer-.088,outer,.2,h-.36,start,port.angle-half)
+      start=port.angle+half
+      for(const sign of [-1,1]){
+        const face=new T.PlaneGeometry(1,1,32,1)
+        const p=face.attributes.position
+        for(let i=0;i<33;i++){
+          const angle=pi*i/32,u=-port.r*cos(angle)
+          const depth=Math.sqrt(outer*outer-u*u)-outer
+          const edge=port.y+sign*port.r*sin(angle)
+          p.setXYZ(i,u,sign>0?h-.16:edge,depth)
+          p.setXYZ(i+33,u,sign>0?edge:.2,depth)
+        }
+        face.computeVertexNormals()
+        add(face.rotateY(port.yaw),mat,port.x,0,port.z)
+      }
+    }
+    section(outer-.088,outer,.2,h-.36,start,b)
+  }else if(recess){
     section(inner,inner+.066,0,h)
     section(inner+.066,outer+.115,0,.39)
     section(inner+.066,outer+.115,3.966,h-3.966)
@@ -812,7 +883,7 @@ function gardens(){
   }
 
   // Sheltered seating behind a curved garden wall on the west bank.
-  screen(-24,5,5.65,-.87,1.75,1,3.68,white)
+  screen(reefWall.x,reefWall.z,reefWall.r-.5,-.87,1.75,1,3.68,white,false,portholes)
   arc(-24,3.31,5,6.15,-.87,1.75,.034,mint)
   arc(-24,3.68,5,6.27,-.87,1.75,.049,silver)
   hangingGarden(-24,3.74,5,6.19,-.8,1.7,24,false,1.57,.48)
@@ -895,6 +966,11 @@ function outerGardens(){
   loggia(southWest,1.7,3.16,lime)
   loggia(southEast,3.25,4.93,blue)
   loggia(south,.75,2.58,mint)
+  // Tuck seats to the sides of the through routes, facing the view.
+  seat(3.63,-43.68,-2.8,fabrics.mint,north.y)
+  seat(5.73,-43.8,2.94,fabrics.ocean,north.y)
+  seat(42.04,-6.47,1.94,fabrics.lagoon,crown)
+  seat(-9.24,35.14,.49,fabrics.lime,south.y)
   // The western terrace spans the long channel without a support in the walkway.
   for(const z of [-14.45,-11.55]){
     const pts=[]
@@ -916,7 +992,7 @@ function outerGardens(){
   ])planter(x,z,r,h)
 }
 
-export function buildWorld(camera){
+export function buildWorld(camera,pops){
   dome()
   floor()
   lounge()
@@ -927,12 +1003,16 @@ export function buildWorld(camera){
   finish()
   finish(fineBatches)
   const updateVines=plants.build(scene)
+  const updateDetails=addDetails(scene,camera)
   glints(scene,highlights,time)
   contactShadows()
-  const animateBubbles=bubbles(camera),animateFish=addFish(scene)
+  const animateBubbles=bubbles(camera,pops),animateFish=addFish(scene)
+  const drift=poolToys(scene,time)
   return ()=>{
+    drift()
     animateFish()
     animateBubbles()
+    updateDetails()
     updateVines(camera)
   }
 }
@@ -960,15 +1040,17 @@ function contactShadows(){
   scene.add(spots)
 }
 
-function bubbles(camera){
+function bubbles(camera,pops){
   const drops=[]
   const clusters=[]
-  function group(x,z,r,base,span,n,size){
+  function group(x,z,r,base,span,n,size,openAir=true){
     const start=drops.length
     for(let i=0;i<n;i++){
       const a=rand()*tau,d=rand()*r
-      drops.push({x:x+d*cos(a),z:z+d*sin(a),base,span,r:size*(.12+rand()**3),
-        offset:rand(),speed:.038+rand()*.075})
+      const drop={x:x+d*cos(a),z:z+d*sin(a),base,span,r:size*(.12+rand()**3),
+        offset:rand(),speed:.038+rand()*.075}
+      if(openAir&&pops)drop.sphere=new T.Sphere()
+      if(clearOfFloats(drop.x,drop.z,drop.r+.21))drops.push(drop)
     }
     clusters.push({start,end:drops.length,bounds:new T.Sphere(v(x,base+span*.5,z),Math.hypot(r,span*.5)+size*1.12+.22)})
   }
@@ -986,19 +1068,20 @@ function bubbles(camera){
   }
   group(-8,-26.5,2.78,-.3,6.7,36,.48)
   // Reserve width for the moving centre, the sphere and the trim at the rim.
-  for(const [x,z,r,h,n,size] of tanks)group(x,z,r-.43-1.12*size,0,h-.19,n,size)
+  for(const [x,z,r,h,n,size] of tanks)group(x,z,r-.43-1.12*size,0,h-.19,n,size,false)
   group(-5.3,6.12,1.32,-.12,8.35,34,.68)
   group(7.7,3,1.4,-.12,8.65,28,.56)
-  group(tideTower.x,tideTower.z,2.02,0,crown+3.5,105,.28)
+  group(tideTower.x,tideTower.z,2.02,0,crown+3.5,105,.28,false)
   group(-40,-7,3.72,0,3.54,28,.67)
   group(0,43,5.7,0,15,31,.49)
   for(const a of [1.435,1.77,2.19]){
-    group(12.64*cos(a),12.64*sin(a),.068,.49,3.43,14,.054)
+    group(12.64*cos(a),12.64*sin(a),.068,.49,3.43,14,.054,false)
   }
   for(const a of [0,2.7,4.3]){
-    group(tower.x+1.23*cos(a),tower.z+1.23*sin(a),.19,.24,12.65,26,.082)
+    group(tower.x+1.23*cos(a),tower.z+1.23*sin(a),.19,.24,12.65,26,.082,false)
   }
-  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,10,7),soap,drops.length)
+  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,10,7),soap,drops.length+(pops?.capacity??0))
+  if(pops)soap.uniforms.focus=pops.focus
   // Keep the small translucent particles out of the half-resolution reflection.
   mesh.layers.set(1)
   mesh.frustumCulled=false
@@ -1011,15 +1094,27 @@ function bubbles(camera){
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     mesh.count=0
+    if(pops)pops.targets.length=0
     for(const {start,end,bounds} of clusters){
       if(!frustum.intersectsSphere(bounds))continue
       for(let i=start;i<end;i++){
-        const b=drops[i],t=(b.offset+time.value*b.speed)%1
+        const b=drops[i],phase=b.offset+time.value*b.speed,t=phase%1
+        // Instance slots change as clusters enter the frustum. Hide the
+        // original drop for the rest of this rise, never the slot itself.
+        if(phase<b.hiddenUntil)continue
         const r=b.r*Math.min(1,t*12,(1-t)*9)
         m.makeScale(r,r,r).setPosition(b.x+.16*sin(11*t+i),b.base+b.span*t,b.z+.13*cos(13*t+i))
+        if(b.sphere&&r>.01){
+          b.sphere.center.setFromMatrixPosition(m)
+          b.sphere.radius=r
+          b.slot=mesh.count
+          b.nextRise=Math.floor(phase)+1
+          pops.targets.push(b)
+        }
         mesh.setMatrixAt(mesh.count++,m)
       }
     }
+    pops?.spray(mesh,m)
     mesh.instanceMatrix.needsUpdate=true
   }
 }
