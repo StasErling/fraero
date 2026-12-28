@@ -15,6 +15,7 @@ import { connectTerminal } from './terminal.js'
 import { bubblePops } from './bubbles.js'
 
 const help=document.getElementById('help')
+const bubbleAim=document.getElementById('bubbleAim')
 const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.VSMShadowMap
@@ -57,6 +58,7 @@ let yaw=-.36,pitch=.045,drag=false
 let flying=false,savedYaw,savedPitch
 let stride=0
 function clearMovement(){
+  bubbleAim.classList.remove('near')
   keys.clear()
   stride=0
   drag=false
@@ -204,6 +206,10 @@ function frame(now){
   animateWorld()
   const pointer=document.pointerLockElement===canvas?center:hovering?cursor:null
   pops.aim(preview.open?null:pointer)
+  // Leave a metre of slack so drifting bubbles don't flicker at the boundary.
+  const near=pointer===center&&!preview.open&&camera.position.y>0&&
+    pops.nearby(bubbleAim.classList.contains('near')?8:7)
+  bubbleAim.classList.toggle('near',near)
   renderView()
   preview.afterRender()
   if(delta<.25 && !document.hidden){

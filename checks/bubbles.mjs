@@ -46,7 +46,13 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/src',contents:
     else scene.remove(wall)
     draw(time.value)
   }
-  Object.assign(window,{draw,shot,choose,face,cover,pops,sounds})
+  const look=(angle,z)=>{
+    yaw=angle
+    pitch=.045
+    pos.z=z
+    draw(4.5)
+  }
+  Object.assign(window,{draw,shot,choose,face,cover,pops,sounds,look})
 `},bundle:true,write:false})
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
@@ -64,6 +70,8 @@ try{
   const [x,y]=await page.evaluate(()=>choose())
   await page.mouse.move(x,y)
   const first=await page.evaluate(()=>draw(4.5))
+  const dot=page.locator('#bubbleAim.near')
+  assert.equal(await dot.count(),0,'Free cursor already indicates aim')
   await capture('aim')
   assert(await page.evaluate(async()=>{
     const empty={x:-.95,y:-.95}
@@ -76,6 +84,11 @@ try{
   await page.mouse.click(x,y)
   await page.waitForFunction(()=>document.pointerLockElement&&sounds.length===1)
   const after=await page.evaluate(()=>draw(4.5))
+  await page.waitForFunction(()=>getComputedStyle(document.getElementById('bubbleAim')).opacity>.9)
+  const rect=await dot.boundingBox()
+  assert.equal(rect.x+rect.width/2,540)
+  assert.equal(rect.y+rect.height/2,320)
+  if(process.env.POP_SHOTS)await page.screenshot({path:'.check/pop-dot.png'})
   assert.equal(after.count,first.count-1)
   assert.equal(after.calls,first.calls)
   await page.evaluate(()=>draw(4.58))
@@ -101,6 +114,14 @@ try{
     return {returned:pops.targets.includes(target),sounds}
   })
   assert(result.returned)
+  await page.evaluate(()=>look(Math.PI,27.7))
+  assert.equal(await dot.count(),0,'Looking away')
+  await page.evaluate(()=>look(-.36,34))
+  assert.equal(await dot.count(),0,'Too far from the pool')
+  await page.evaluate(()=>look(-.36,27.7))
+  assert.equal(await dot.count(),1,'Approaching the pool')
+  await page.keyboard.press('p')
+  assert.equal(await dot.count(),0,'Console open')
   assert(result.sounds.every(s=>s.peak>.1&&s.peak<1&&s.pitch>.7&&s.pitch<1.5))
   assert.deepEqual(errors,[])
   console.log('Bubble clicks, occlusion, audio, respawn OK',first,result)

@@ -43,6 +43,16 @@ const sprays=8,beads=12
 export function bubblePops(camera,time){
   const targets=[],focus={value:-1},bursts=[]
   const pick=new Raycaster(),point=new Vector3()
+  // The target list is culled by cluster. Check individual centres so a
+  // bubble behind the player cannot keep the aiming dot on screen.
+  function nearby(range){
+    for(const b of targets){
+      if(b.hiddenUntil===b.nextRise||camera.position.distanceToSquared(b.sphere.center)>range*range)continue
+      point.copy(b.sphere.center).project(camera)
+      if(Math.abs(point.x)<=1&&Math.abs(point.y)<=1&&Math.abs(point.z)<=1)return true
+    }
+    return false
+  }
   function aim(pointer){
     focus.value=-1
     if(!pointer)return
@@ -93,5 +103,5 @@ export function bubblePops(camera,time){
       }
     }
   }
-  return {targets,focus,aim,pop,spray,capacity:sprays*beads}
+  return {targets,focus,nearby,aim,pop,spray,capacity:sprays*beads}
 }
