@@ -1,13 +1,16 @@
+import {player} from './player.js'
+import {shots,download} from '../shots.js'
 import { icon } from './icons.js'
 import wallpaper from './aurora.js'
 import album from './album.js'
 import { drawForecast } from '../weatherPanel.js'
 
 export const apps={
+  player:['Проигрыватель','player',555,404],
   browser:['Internet Explorer','browser'],welcome:['Центр начальной настройки','welcome'],
   computer:['Компьютер','computer'],disk:['Локальный диск (C:)','disk'],
   user:['Гость','user'],docs:['Документы','folder'],pictures:['Изображения','pictures'],
-  bin:['Корзина','bin'],network:['Сеть','network'],settings:['Панель управления','settings'],
+  shots:['Мои снимки','pictures'],bin:['Корзина','bin'],network:['Сеть','network'],settings:['Панель управления','settings'],
   notes:['Блокнот','notes',491,345],calc:['Калькулятор','calc',275,291],
   paint:['Paint','paint',598,434],photo:['Фотоальбом Windows','photo',611,430],
   help:['Справка и поддержка','help',457,305],weather:['Погода','network',358,320],
@@ -17,8 +20,11 @@ export const title=id=>apps[id][0]
 export const glyph=(id,size)=>icon(apps[id][1],size)
 export const photos=[...album,wallpaper]
 const photoNames=['Бассейн','Закат','Аквариум','Aurora']
+const photoUrl=i=>photos[i]??shots[i-photos.length]?.url
+const photoName=i=>i<photos.length?photoNames[i]+'.jpg':shots[i-photos.length].name
 const folders={computer:['disk'],disk:['user','docs','pictures'],user:['docs','pictures','notes'],
-  docs:['notes','help'],pictures:photos.map((_,i)=>'image-'+i),bin:[],network:['browser']}
+  docs:['notes','help'],pictures:['shots',...photos.map((_,i)=>'image-'+i)],
+  get shots(){return shots.map((_,i)=>'image-'+(i+photos.length)).reverse()},bin:[],network:['browser']}
 const cmd=(id,label)=>'<button class="cmd" data-do="'+id+'">'+label+'</button>'
 const push=(id,label)=>'<button class="push" data-do="'+id+'">'+label+'</button>'
 const row=id=>'<button class="row" data-app="'+id+'">'+glyph(id,18)+title(id)+'</button>'
@@ -38,18 +44,18 @@ function explorer(root,initial,api){
     forward.disabled=index===history.length-1
     api.rename(title(id))
     $('.crumb').innerHTML=glyph(id,16)+'　›　'+(id==='computer'?'':cmd('home','Компьютер')+' › ')+title(id)
-    const name=key=>key.startsWith('image-')?photoNames[Number(key.slice(6))]+'.jpg':title(key)
+    const name=key=>key.startsWith('image-')?photoName(Number(key.slice(6))):title(key)
     const items=folders[id].filter(key=>name(key).toLowerCase().includes(search.value.trim().toLowerCase()))
     if(sorted)items.sort((a,b)=>name(a).localeCompare(name(b),'ru'))
     const contents=items.map(key=>{
       const photo=key.startsWith('image-'),image=photo?Number(key.slice(6)):0
       const info=key==='disk'?'<div class="meter"><div></div></div><small>54,4 ГБ свободно из 80 ГБ</small>':''
-      const pic=photo?'<img alt="" src="'+photos[image]+'">':glyph(key,list?22:43)
+      const pic=photo?'<img alt="" src="'+photoUrl(image)+'">':glyph(key,list?22:43)
       return '<button class="'+(list?'row':'choice')+'" data-app="'+(photo?'photo':key)+'" data-pic="'+image+'">'+pic+'<span>'+name(key)+info+'</span></button>'
     }).join('')
     $('.files').innerHTML='<div class="section">'+(id==='computer'?'Жесткие диски':title(id))+' ('+items.length+')</div>'+
       (contents||(search.value?'Нет результатов поиска':'Папка пуста.'))
-    $('.details').innerHTML=glyph(id,38)+'<span>'+title(id)+'<br>Элементов в папке · '+items.length+'</span>'
+    $('.details').innerHTML=glyph(id,38)+'<span>'+title(id)+'<br>Элементов в папке · '+items.length+(id==='shots'?' · Последние 8 кадров до перезагрузки':'')+'</span>'
   }
   function visit(key){
     history.splice(++index,history.length,key)
@@ -58,6 +64,7 @@ function explorer(root,initial,api){
   }
   back.onclick=()=>{index--;search.value='';redraw()}
   forward.onclick=()=>{index++;search.value='';redraw()}
+  root.refreshShots=()=>{if(history[index]==='shots')redraw()}
   search.oninput=redraw
   redraw()
   root.onclick=e=>{
@@ -144,6 +151,7 @@ function paint(root){
 }
 
 export function startApp(id,root,api,pic){
+  if(id==='player')return player(root)
   if(folders[id])return explorer(root,id,api)
   if(id==='calc')return calculator(root)
   if(id==='paint')return paint(root)
@@ -165,16 +173,25 @@ export function startApp(id,root,api,pic){
     return
   }
   if(id==='photo'){
-    root.innerHTML='<img class="viewer" alt="Изображение"><div class="actions">'+push('prev','◀')+push('wall','Фоновый рисунок рабочего стола')+push('next','▶')+'</div>'
+    root.innerHTML='<img class="viewer" alt="Изображение"><div class="actions">'+push('prev','◀')+push('wall','Фоновый рисунок рабочего стола')+push('export','Сохранить PNG')+push('next','▶')+'</div>'
     root.select=n=>{
-      pic=(n+photos.length)%photos.length
-      root.querySelector('img').src=photos[pic]
-      api.rename(photoNames[pic]+'.jpg — '+title(id))
+      const count=photos.length+shots.length
+      pic=(n+count)%count
+      root.querySelector('[data-do=export]').hidden=pic<photos.length
+      root.querySelector('img').src=photoUrl(pic)
+      api.rename(photoName(pic)+' — '+title(id))
     }
     root.onclick=e=>{
       if(e.target.dataset.do==='prev')root.select(pic-1)
       if(e.target.dataset.do==='next')root.select(pic+1)
-      if(e.target.dataset.do==='wall')api.wall(photos[pic])
+      if(e.target.dataset.do==='wall')api.wall(photoUrl(pic))
+      if(e.target.dataset.do==='export'&&pic>=photos.length)download(photoUrl(pic),photoName(pic))
+    }
+    root.refreshShots=()=>{
+      if(pic<photos.length)return
+      const url=root.querySelector('img').src
+      const index=shots.findIndex(p=>p.url===url)
+      root.select(photos.length+(index<0?shots.length-1:index))
     }
     root.select(pic)
     return

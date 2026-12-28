@@ -1,3 +1,5 @@
+import {events,volume,setVolume} from '../stereo.js'
+import {changes,setBackground} from '../shots.js'
 import skin from './skin.js'
 import { symbols, icon } from './icons.js'
 import { apps, glyph, title, photos, startApp } from './apps.js'
@@ -8,7 +10,7 @@ import aurora from './aurora.js'
 const shortcut=(id,size=48)=>'<button data-app="'+id+'" title="'+title(id)+'">'+glyph(id,size)+title(id)+'</button>'
 const launchIcon=id=>'<button data-app="'+id+'" title="'+title(id)+'">'+glyph(id,17)+'</button>'
 const code=id=>'<button data-app="'+id+'">'+title(id)+'</button>'
-const pinned=['browser','welcome','photo','paint','calc','notes','weather','settings']
+const pinned=['browser','player','welcome','photo','paint','calc','notes','weather','settings']
 const places=['user','docs','pictures','computer','network','settings','calendar','help']
 
 export function createDesktop(leave){
@@ -38,12 +40,16 @@ export function createDesktop(leave){
   const screen=$('#screen'),work=$('#work'),orb=$('#orb'),start=$('#start')
   const search=$('#query input'),appList=$('#apps'),popup=$('#pop')
   const windows=new Map()
-  let z=0,all=false,slide=0,active,interval,volume=48
+  let z=0,all=false,slide=0,active,interval
   const api={launch,note:'',wall(src){
+    setBackground(src)
     screen.style.backgroundImage='url("'+src+'")'
     screen.style.backgroundSize=src===aurora?'':'cover'
     if(vistaWallpaper.src!==src)vistaWallpaper.src=src
   }}
+  changes.addEventListener('change',()=>{
+    for(const w of windows.values())w.el.querySelector('.inside').refreshShots?.()
+  })
   api.wall(aurora)
   function programs(){
     const filter=search.value.toLowerCase().trim()
@@ -81,15 +87,23 @@ export function createDesktop(leave){
     vol.innerHTML='<svg width="20" height="18" viewBox="0 0 20 18"><path fill="white" d="M1 7H5L10 3V15L5 11H1Z"/><path fill="none" stroke="white" d="'+
       (volume?'M12 6Q15 9 12 12M14 4Q19 9 14 14':'M12 6L18 12M12 12L18 6')+'"/></svg>'
   }
+  events.addEventListener('volume',()=>{
+    volumeIcon()
+    const slider=$('#pop input')
+    if(slider){
+      slider.value=volume
+      $('#pop output').value=volume
+    }
+  })
   volumeIcon()
   vol.onclick=()=>{
     const visible=!popup.hidden
     dismiss()
     if(visible)return
     popup.style.cssText=''
-    popup.innerHTML='<label>Динамики терминала<br><input type="range" min="0" max="100" value="'+volume+'"><output>'+volume+'</output></label>'
+    popup.innerHTML='<label>Динамики у бассейна<br><input type="range" min="0" max="100" value="'+volume+'"><output>'+volume+'</output></label>'
     popup.hidden=false
-    $('#pop input').oninput=e=>{volume=+e.target.value;$('#pop output').value=volume;volumeIcon()}
+    $('#pop input').oninput=e=>setVolume(+e.target.value)
   }
   root.addEventListener('pointerdown',e=>{
     if(!e.target.closest('#start,#orb,.popup,#volume'))dismiss()
@@ -167,7 +181,7 @@ export function createDesktop(leave){
     }
     rename(title(id))
     min.onclick=()=>{el.hidden=true;focusTop()}
-    close.onclick=()=>{windows.delete(id);el.remove();task.remove();focusTop()}
+    close.onclick=()=>{el.querySelector('.inside').dispose?.();windows.delete(id);el.remove();task.remove();focusTop()}
     max.onclick=()=>{
       const large=el.classList.toggle('max')
       max.title=large?'Восстановить':'Развернуть'

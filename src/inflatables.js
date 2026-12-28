@@ -1,3 +1,4 @@
+import {frontPool} from './splashes.js'
 import * as T from 'three'
 import {mood,weatherSky} from './climate.js'
 
@@ -138,11 +139,11 @@ function vinyl(){
   return material
 }
 
-// The south sun deck and the east beach each have their own float.
+// Leave the ring by the south deck and the ball within sight of the entrance.
 const ring={x:-13.1,z:39.1,clearance:1.04}
-const ball={x:44.95,z:15.28,clearance:.64}
+const ball={x:-3.35,z:24.05,clearance:.64}
 
-// Keep the rising bubbles away from the entire drift envelope of each float.
+// Keep the rising bubbles away from the resting position of each float.
 export function clearOfFloats(x,z,r){
   return Math.hypot(x-ring.x,z-ring.z)>ring.clearance+r &&
     Math.hypot(x-ball.x,z-ball.z)>ball.clearance+r
@@ -189,14 +190,40 @@ export function poolToys(scene,clock){
   tube.receiveShadow=sphere.receiveShadow=true
   tube.renderOrder=sphere.renderOrder=1
   scene.add(tube,sphere,underTube,underBall)
+  const center=new T.Vector2(ball.x,ball.z),velocity=new T.Vector2()
+  // Keep freeboard for the valve, passive drift and the ladder at the south lip.
+  const rx=frontPool.rx*.79,rz=frontPool.rz*.79
+  const normal=new T.Vector2(),spin=new T.Vector2()
+  let previous=clock.value
   function update(){
     const t=clock.value
+    const dt=Math.max(0,t-previous)
+    previous=t
+    const decay=Math.exp(-1.15*dt)
+    const travel=(1-decay)/1.15
+    center.addScaledVector(velocity,travel)
+    spin.addScaledVector(velocity,travel*1.25)
+    velocity.multiplyScalar(decay)
+    const x=center.x-frontPool.x,z=center.y-frontPool.z
+    const radial=Math.hypot(x/rx,z/rz)
+    if(radial>1){
+      center.set(frontPool.x+x/radial,frontPool.z+z/radial)
+      normal.set(x/(rx*rx),z/(rz*rz)).normalize()
+      velocity.addScaledVector(normal,-1.35*Math.max(0,normal.dot(velocity)))
+    }
     tube.position.set(ring.x+.103*sin(.41*t),.013+.009*sin(1.86*t),ring.z+.085*cos(.49*t))
     tube.rotation.set(.024*cos(1.7*t),-.35+.14*sin(.31*t),.017*sin(1.28*t))
-    sphere.position.set(ball.x+.11*cos(.57*t),.194+.012*cos(2.1*t),ball.z+.082*sin(.52*t))
-    sphere.rotation.set(.90+.056*sin(1.34*t),-1.12+.12*cos(.32*t),.03+.07*sin(1.65*t),'YXZ')
+    sphere.position.set(center.x+.11*cos(.57*t),.194+.012*cos(2.1*t),center.y+.082*sin(.52*t))
+    sphere.rotation.set(.90+spin.y+.056*sin(1.34*t),-1.12+.12*cos(.32*t),.03-spin.x+.07*sin(1.65*t),'YXZ')
     underTube.position.set(tube.position.x,-.116,tube.position.z)
     underBall.position.set(sphere.position.x,-.116,sphere.position.z)
+  }
+  update.bounds=new T.Sphere(sphere.position,.384)
+  update.push=direction=>{
+    const speed=2.15/Math.max(.18,Math.hypot(direction.x,direction.z))
+    velocity.x+=direction.x*speed
+    velocity.y+=direction.z*speed
+    velocity.clampLength(0,2.65)
   }
   update()
   return update

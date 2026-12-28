@@ -19,6 +19,7 @@ const pc='<path d="M21 32L18 41L32 44L42 39L32 36V32" fill="url(#vi-monitor)" st
 const picture=rect(2,7,44,34,2,'paper','#636d83')+rect(5,10,38,27,0,'blue')+'<circle cx="34" cy="17" r="5" fill="#fff37c"/><path d="M5 27Q16 18 32 37H5Z" fill="#2c7234"/><path d="M9 37Q29 19 43 24V37Z" fill="url(#vi-green)"/>'
 const small=s=>'<g transform="translate(15 14) scale(.71)">'+s+'</g>'
 const icons={
+  player:wheel(22,'edge')+wheel(20,'blue')+'<path fill="#fff" d="M18 11L37 24L18 37Z"/><ellipse cx="24" cy="13" rx="16" ry="8" fill="white" opacity=".35"/>',
   flag,folder,computer:pc,network:globe+small(pc),pictures:folder+small(picture),photo:picture,
   start:wheel(23,'edge')+wheel(21.8,'jewel')+'<ellipse cx="24" cy="13" rx="16" ry="9" fill="#fff" opacity=".29"/><g transform="translate(4 2) scale(.76)">'+flag+'</g>',
   browser:'<text x="3" y="41" font-size="54" font-family="Arial" font-weight="bold" font-style="italic" fill="url(#vi-blue)" stroke="#005ea0">e</text><path d="M38 27C65 -15 12 4 3 35L8 30C15 9 58 -8 38 27" fill="#f3b200" stroke="#ffe978"/>',

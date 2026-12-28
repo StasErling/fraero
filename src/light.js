@@ -1,3 +1,5 @@
+import {entries,opening} from './below.js'
+import {waterY,impacts,active,splashGLSL,expire} from './splashes.js'
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { floorRadius, domeRadius, domeHeight } from './site.js'
@@ -188,7 +190,7 @@ const mirror = new Reflector(new T.CircleGeometry(floorRadius,200),{
         projected=textureMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:waterLightGLSL+mirrorUV+`
+    fragmentShader:waterLightGLSL+splashGLSL+mirrorUV+`
       uniform sampler2D tDiffuse;
       uniform vec3 skySun;
       uniform vec4 mood;
@@ -198,9 +200,11 @@ const mirror = new Reflector(new T.CircleGeometry(floorRadius,200),{
       varying vec4 projected;
       void main(){
         vec2 p=point.xz;
+        ${entries.map(({x,z})=>`if(abs(p.x-(${(x+opening/2).toFixed(1)}))<${(opening/2).toFixed(1)}&&abs(p.y-${z})<2.)discard;`).join('\n')}
         vec3 eye=normalize(cameraPosition-point);
         vec3 waves=rippleField(p*1.72);
-        vec2 bump=waves.gb;
+        vec3 packet=disturbance(p);
+        vec2 bump=waves.gb+packet.xy*.78;
         vec3 probe=(lightTransform*vec4(point,1.)).xyz;
         vec4 moments=texture2D(shadowField,probe.xy+bump*.00057);
         vec2 distribution=moments.rb+moments.ga/255.;
@@ -235,6 +239,8 @@ const mirror = new Reflector(new T.CircleGeometry(floorRadius,200),{
         pool=mix(pool,pool*vec3(.35,.52,.86)+vec3(.0,.09,.13)*caustic,mood.w+.35*mood.z);
         float reflectance=mix(.035+.052*mood.x,.2,grazing)+(.39+.25*grazing)*fresnel;
         vec3 c=mix(pool,reflection,reflectance);
+        c*=1.+.34*clamp(packet.z,-.9,1.);
+        c+=vec3(.42,.63,.68)*pow(max(0.,packet.z),2.)*(.18+.82*lit);
         float crest=waves.r/(1.+waves.r);
         c+=crest*crest*vec3(.52+.48*lit,.95,1.)*(.105+lit*.92);
         c+=pow(max(0.,dot(reflect(-eye,normal),skySun)),290.)*4.*lit;
@@ -244,7 +250,7 @@ const mirror = new Reflector(new T.CircleGeometry(floorRadius,200),{
   }
 })
 mirror.rotation.x=-Math.PI/2
-mirror.position.y=-.12
+mirror.position.y=waterY
 mirror.renderOrder=1
 mirror.material.uniforms.clock=time
 mirror.material.uniforms.ripples.value=ripples
@@ -255,7 +261,7 @@ const reprojection={
   mirrorDelta:{value:new T.Vector4(0,0,0,0)},
   depthRow:{value:new T.Vector4()}
 }
-Object.assign(mirror.material.uniforms,reprojection,{mood,skySun:weatherSky.skySun})
+Object.assign(mirror.material.uniforms,reprojection,{impacts,activeWaves:active,mood,skySun:weatherSky.skySun})
 export function water(scene, camera, sun) {
   mirror.material.uniforms.lightTransform={value:sun.shadow.matrix}
   mirror.material.uniforms.shadowField={value:null}
@@ -267,6 +273,7 @@ export function water(scene, camera, sun) {
   const delta=reprojection.mirrorDelta.value
   mirror.onBeforeRender=function(renderer,scene,view){
     if (view!==camera) return
+    expire(time.value)
     mirror.material.uniforms.shadowField.value=sun.shadow.map.texture
     // Keep the previous world-space projection for small steps only.
     const interval=oldCamera.equals(view.matrixWorld)?.095:.033

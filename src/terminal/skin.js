@@ -124,4 +124,26 @@ input::placeholder{font-style:italic}
 .actions{justify-content:center;flex-wrap:wrap;gap:9px;padding:6px}
 @media(max-height:560px){#places button{min-height:24px;padding:3px}#apps button{padding:1px 5px}#slide{display:none}}
 @media(max-width:600px){.tree,#quick,#tray>span{display:none}.address input{width:64px}.details{height:36px}.choice{width:170px}.tools{overflow:auto}#places button{padding-left:3px}#start{grid-template-columns:60% 40%}#tray{gap:1px}}
+
+.stereo{height:100%;display:flex;flex-direction:column;background:#06172d;color:#dbf6ff;overflow:auto}
+.tuner{padding:13px 17px;color:#aeefff;background:radial-gradient(ellipse 70% 130% at 90% 140%,#96ed52,transparent 68%),radial-gradient(ellipse 75% 100% at 64% 105%,#00bde9,transparent),linear-gradient(170deg,#225788,#042454 55%,#095f90);border-bottom:1px solid #6dd5f7;text-shadow:0 1px 2px #023156}
+.tuner div{font:10px Tahoma;color:#8cd9ff}
+.tuner strong,.playlist button:first-child{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tuner strong{font:20px "Segoe UI",sans-serif;color:white;margin:4px 0}
+.playlist{flex:1;min-height:54px;overflow:auto;padding:9px;color:#a5c4d8}
+.playlist>div{display:flex;align-items:center;border:1px solid transparent;border-radius:4px}
+.playlist>div:hover{background:#123657}
+.playlist .current{background:linear-gradient(#2876a6,#0e446c);color:white;border-color:#52bcf0}
+.playlist button{padding:6px 10px}
+.playlist button:first-child{flex:1;min-width:0}
+.playlist button:last-child{font-size:16px;padding:3px 9px}
+.transport{background:linear-gradient(#304f70,#10293f 52%,#011728 53%,#13547f);border-top:1px solid #68bbdf;padding:4px 12px 8px}
+.timeline,.buttons,.buttons label{display:flex;align-items:center;justify-content:center;gap:9px}
+.timeline{font-variant-numeric:tabular-nums}
+.timeline input{flex:1;min-width:40px}
+.stereo input{accent-color:#4dcffe}
+.buttons label input{width:86px}
+.buttons button{background:linear-gradient(#6e9bc0,#183f64 49%,#092340 50%,#2279b4);border-radius:20px;border:1px solid #85badd;padding:6px 10px;box-shadow:0 2px 4px #001429}
+.buttons .round{width:43px;height:43px;font-size:19px;text-align:center;border:2px solid white;background:radial-gradient(ellipse at 50% 5%,#dffcff,transparent 50%),linear-gradient(#2fbbff,#014ca8 55%,#00beff)}
+.buttons button:hover{filter:brightness(1.25)}
 `

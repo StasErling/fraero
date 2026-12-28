@@ -1,3 +1,4 @@
+import {guidePoint,tapSchool,scatter} from './guide.js'
 import * as T from 'three'
 import { tower } from './paths.js'
 import { time } from './light.js'
@@ -66,6 +67,7 @@ function anatomy(){
 // the bends keeps the shoal moving nose-first, with no reset at either end.
 const half=5.36,bend=.19,lap=4*half+tau*bend
 export function swimPoint(f,t,out){
+  if(f.style===3)return guidePoint(f,t,out)
   if(f.port){
     const {x,y,z,yaw,r}=f.port
     const a=t*f.speed+f.start
@@ -106,7 +108,8 @@ export function swimPoint(f,t,out){
   const current=f.round?.35*sin(a*2.0+t*.27):.289*sin(w*tau*2/lap+t*.19)+.125*sin(w*tau/lap-t*.23)
   const drift=.115*sin(t*.71+f.phase)+.06*cos(t*1.06+f.start)
   const y=f.y+current+drift
-  return out.set((f.round?tower.x:0)+r*cos(a),y,(f.round?tower.z:0)+r*sin(a))
+  out.set((f.round?tower.x:0)+r*cos(a),y,(f.round?tower.z:0)+r*sin(a))
+  return f.escape?scatter(f,t,out):out
 }
 
 export function shoals(){
@@ -125,6 +128,7 @@ export function shoals(){
   school(false,13,3.02,.54,.76,0,2)
   for(let i=0;i<7;i++)school(true,9+i%3,1.48+i*1.73,(i%2?-.25:.218)+.009*i,
     i%2?.63:.81,i%3===0?1.64:2.075,(i+1)%3)
+  fish.push({round:false,style:3,phase:2.6,length:.64})
   return fish
 }
 
@@ -190,6 +194,13 @@ const fragmentShader=`
       c=mix(c,pearl,.18+.18*cos(atan(y,x+.31)*32.));
       if(id>1.5)c*=.72;
     }
+    if(kind>2.5){
+      float sheen=dot(n,eye)*4.7+7.*y+2.*x+.32*sin(clock*1.8+P.x);
+      vec3 opal=.80+.46*cos(sheen+vec3(.1,2.2,4.2));
+      c=mix(opal,pearl,.28);
+      if(id>.5)c*=.68+.29*cos(atan(y,x+.31)*31.);
+      c+=vec3(.41,.32,.15)*(1.-smoothstep(.003,.016,abs(y-.029*sin(9.*x))));
+    }
     if(id>3.5){
       vec2 q=(local.xy-vec2(.258,.038))/.038;
       c=mix(gold,ink,smoothstep(.78,.97,length(q)));
@@ -248,10 +259,11 @@ export function addFish(scene){
   ]
   const pos=new T.Vector3(),forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3()
   const vertical=new T.Vector3(0,1,0),m=new T.Matrix4(),scale=new T.Vector3()
-  return ()=>{
+  function animate(){
     const t=time.value
     for(const {mesh,fish} of groups){
       for(const [i,f] of fish.entries()){
+        if(f.escape&&t-f.escape.start>=3)f.escape=null
         swimPoint(f,t,pos)
         swimPoint(f,t+.025,forward).sub(pos).normalize()
         right.crossVectors(forward,vertical).normalize()
@@ -265,4 +277,6 @@ export function addFish(scene){
       mesh.instanceMatrix.needsUpdate=true
     }
   }
+  animate.tap=point=>tapSchool(groups[0].fish,point,time.value,swimPoint)
+  return animate
 }

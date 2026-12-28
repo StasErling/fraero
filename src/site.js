@@ -26,3 +26,9 @@ export const basins=[
 export function roofHeight(x,z){
   return domeHeight*Math.sqrt(1-(x*x+z*z)/domeRadius**2)
 }
+
+// Pool-facing grilles on the seven green columns.
+export const speakers=Array.from({length:7},(_,i)=>{
+  const a=1.16+i/6
+  return {a,x:31.56*Math.cos(a),y:2.46,z:31.56*Math.sin(a)}
+})

@@ -1,3 +1,4 @@
+import {addShot,download} from './shots.js'
 import {climates,climateLabel} from './climate.js'
 import {vistaEnabled} from './vista.js'
 
@@ -51,23 +52,33 @@ export function previewPanel(cycle,setFlight,canvas,clearInput,camera,brightness
 
   // Capture the finished WebGL buffer before the browser discards it.
   // No DOM overlays, permanent preserveDrawingBuffer or extra render pass.
-  let pending=false
+  let pending=false,photo=null,busy=false
+  function shutter(done){
+    if(!busy&&!photo&&!panel.open)photo=done
+  }
   const snap=byId('snap')
   snap.onclick=()=>{
     if(!enabled||snap.disabled)return
     pending=snap.disabled=true
   }
   function afterRender(){
-    if(!pending)return
+    if(!pending&&!photo)return
+    const save=pending,done=photo
+    photo=null
+    if(done)busy=true
     pending=false
     canvas.toBlob(blob=>{
+      if(done){
+        busy=false
+        if(blob)addShot(blob)
+        done(!!blob)
+      }
+      if(!save)return
       snap.disabled=false
       if(!blob){notice.textContent='Не удалось сохранить кадр';return}
-      const link=document.createElement('a')
-      link.href=URL.createObjectURL(blob)
-      link.download='Fraero-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png'
-      link.click()
-      setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+      const url=URL.createObjectURL(blob)
+      download(url,'Fraero-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png')
+      setTimeout(()=>URL.revokeObjectURL(url),30000)
       notice.textContent='Снимок готов · '+canvas.width+' × '+canvas.height
     },'image/png')
   }
@@ -163,5 +174,5 @@ export function previewPanel(cycle,setFlight,canvas,clearInput,camera,brightness
     e.preventDefault()
     return true
   }
-  return {key,refresh,afterRender,get open(){return panel.open}}
+  return {key,refresh,shutter,afterRender,get open(){return panel.open}}
 }

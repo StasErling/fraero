@@ -1,9 +1,11 @@
+import {entries,opening} from './below.js'
+import {sublevel} from './sublevel.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { seating, fabrics } from './furniture.js'
 import { poolside } from './poolside.js'
 import { addDetails } from './details.js'
-import { reefWall, portholes } from './site.js'
+import { reefWall, portholes, speakers } from './site.js'
 import { glass, tile, time } from './light.js'
 import { lamps, mood } from './climate.js'
 import { enamel,chrome,glints } from './optics.js'
@@ -271,6 +273,15 @@ function floor(){
   const pool3=new T.Path()
   pool3.absellipse(spring.x,-spring.z,spring.rx,spring.rz,0,tau,true)
   path.holes.push(pool,lagoon,pool3)
+  for(const {x,z} of entries){
+    const cut=new T.Path()
+    cut.moveTo(x,2-z)
+    cut.lineTo(x+opening,2-z)
+    cut.lineTo(x+opening,-2-z)
+    cut.lineTo(x,-2-z)
+    cut.closePath()
+    path.holes.push(cut)
+  }
   for(const {x,z,rx,rz} of basins){
     const bay=new T.Path()
     bay.absellipse(x,-z,rx,rz,0,tau,true)
@@ -328,7 +339,7 @@ function lounge(){
   table(48.08,15.27)
   poolside(scene,...eastSeat,...southTable)
   // The slab overhangs the whole collar at each end of the colonnade.
-  const first=1.16,last=2.16,start=first-.04,end=last+.04
+  const start=speakers[0].a-.04,end=speakers.at(-1).a+.04
   balcony(23,35,start,end,5.6)
   // Soft green lacquer with some fill from the pool below the shade.
   const support=paint(0x9edd34)
@@ -341,8 +352,18 @@ function lounge(){
       #include <opaque_fragment>
     `)
   }
-  for(let i=0;i<=6;i++){
-    const a=first+(last-first)*i/6,x=32*cos(a),z=32*sin(a)
+  for(const [i,s] of speakers.entries()){
+    const {a}=s,x=32*cos(a),z=32*sin(a)
+    // Recessed grille, polished bezel and narrow enamel slats.
+    const disc=(r,offset,depth,mat)=>add(new T.CylinderGeometry(r,r,depth,28)
+      .rotateZ(pi/2).rotateY(-a),mat,s.x-offset*cos(a),s.y,s.z-offset*sin(a),true)
+    disc(.186,-.024,.106,white)
+    disc(.166,.033,.017,silver)
+    disc(.148,.042,.009,blue)
+    for(let j=-5;j<=5;j++){
+      const h=j*.024,w=2*Math.sqrt(.144**2-h*h)
+      add(new T.BoxGeometry(.012,.011,w).rotateY(-a),white,s.x-.052*cos(a),s.y+h,s.z-.052*sin(a),true)
+    }
     cylinder(x,2.34,z,.33,4.68,support,.47)
     planter(x,z,i%2?1.06:.93,0,0,true)
     const collar=new T.LatheGeometry([[.461,4.62],[.502,4.65],[.509,4.72],
@@ -1008,13 +1029,18 @@ export function buildWorld(camera,pops){
   contactShadows()
   const animateBubbles=bubbles(camera,pops),animateFish=addFish(scene)
   const drift=poolToys(scene,time)
-  return ()=>{
+  const showLevels=sublevel(scene,camera)
+  function animate(){
+    showLevels()
     drift()
     animateFish()
     animateBubbles()
     updateDetails()
     updateVines(camera)
   }
+  animate.tap=animateFish.tap
+  animate.drift=drift
+  return animate
 }
 
 function contactShadows(){

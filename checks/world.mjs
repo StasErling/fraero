@@ -4,6 +4,7 @@ import {build} from 'esbuild'
 
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   import {OrthographicCamera,Matrix4,Vector3} from 'three'
+  import {stairs,lower,upper} from './src/below.js'
   import {scene,buildWorld} from './src/world.js'
   import {time} from './src/light.js'
   import {domeRadius,walkRadius,portholes} from './src/site.js'
@@ -14,7 +15,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   const camera=new OrthographicCamera(-80,80,80,-80,.1,220)
   camera.position.z=100
   const advance=buildWorld(camera)
-  window.level={scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3,checkGlass,domeRadius,walkRadius,portholes}
+  window.level={stairs,lower,upper,scene,paths,decks,obstacles,elevation,halo,tower,advance,time,Matrix4,Vector3,checkGlass,domeRadius,walkRadius,portholes}
 `},bundle:true,write:false})
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
@@ -121,6 +122,19 @@ function inspect(){
       }
     }
   }
+  // Validate both underground levels and individual stair treads against
+  // the same opaque triangles and head clearance as the surface paths.
+  const {stairs,upper,lower}=window.level
+  for(let i=-30*scale;i<=44*scale;i++)for(let j=-40*scale;j<=29*scale;j++){
+    sample(i,j,upper)
+    sample(i,j,lower)
+  }
+  for(const s of stairs){
+    for(let k=0;k<=s.length*scale;k++){
+      for(let j=Math.ceil((s.z-s.width/2)*scale);j<=(s.z+s.width/2)*scale;j++)
+        sample(s.x*scale+s.dir*k,j,s.top-k/scale*.5)
+    }
+  }
   // Test ground entrances independently of the continuous route on each bridge.
   const ground=new Uint8Array(columns.length)
   const start=key(Math.round(-4.75*scale),Math.round(27.7*scale))
@@ -168,7 +182,7 @@ function inspect(){
       const a=3*(idx?idx[k]:k),b=3*(idx?idx[k+1]:k+1),c=3*(idx?idx[k+2]:k+2)
       const ax=pos[a],az=pos[a+2],bx=pos[b],bz=pos[b+2],cx=pos[c],cz=pos[c+2]
       const ay=pos[a+1],by=pos[b+1],cy=pos[c+1]
-      if(Math.max(ay,by,cy)<-.22||Math.min(ay,by,cy)>25)continue
+      if(Math.max(ay,by,cy)<lower-.22||Math.min(ay,by,cy)>25)continue
       const det=(bx-ax)*(cz-az)-(bz-az)*(cx-ax)
       if(Math.abs(det)<1e-10)continue
       const x0=Math.max(-limit,Math.ceil(Math.min(ax,bx,cx)*scale)),x1=Math.min(limit,Math.floor(Math.max(ax,bx,cx)*scale))

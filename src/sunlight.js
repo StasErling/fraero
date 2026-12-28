@@ -170,6 +170,10 @@ const lighting=`
   void main(){
     vec3 glow=bright(vec2(1.,1.))+bright(vec2(-1.,1.))
              +bright(vec2(1.,-1.))+bright(vec2(-1.,-1.));
+    if(worldFromView[3].y<0.){
+      gl_FragColor=vec4(glow*.1,0.);
+      return;
+    }
     float rays=mood.x>.001?shafts()*mood.x:0.;
     gl_FragColor=vec4(glow*.1+flare(),rays);
   }`
@@ -308,7 +312,7 @@ export function illumination(renderer,scene,camera,sun,brightness={value:1}){
       wide.setSize(Math.ceil(w/4),Math.ceil(h/4))
     }
     // At night or in heavy rain retain the original fill and lamp bloom.
-    effect.value=Math.min(1,mood.value.x)
+    effect.value=T.MathUtils.lerp(.35,Math.min(1,mood.value.x),T.MathUtils.smoothstep(camera.position.y,-1,1))
     const near=1.05+.2*effect.value,far=3.6+.9*effect.value
     nearBlur.uniforms.spread.value.set(near/field.width,near/field.height)
     farBlur.uniforms.spread.value.set(far/field.width,far/field.height)
@@ -316,7 +320,7 @@ export function illumination(renderer,scene,camera,sun,brightness={value:1}){
     renderer.setRenderTarget(frame)
     renderer.render(scene,camera)
     projectionScale.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
-    sample.uniforms.sunMap.value=sun.shadow.map.texture
+    sample.uniforms.sunMap.value=sun.shadow.map?.texture??null
     draw(sample,field)
     draw(nearBlur,local)
     draw(farBlur,wide)

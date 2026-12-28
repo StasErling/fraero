@@ -1,3 +1,4 @@
+import {underground} from './below.js'
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { walkRadius, basins } from './site.js'
 
@@ -232,6 +233,8 @@ for(const {rows,style,width,stairs} of paths){
 
 export function elevation(x,z,current){
   if(x*x+z*z>walkRadius**2)return null
+  const level=underground(x,z,current)
+  if(level!==undefined)return level
   let y=null
   if(current<.23 && x*x+z*z>10.33**2 && Math.hypot(x/7.09,(z-21)/5.76)>1
     && Math.hypot((x-spring.x)/(spring.rx+.34),(z-spring.z)/(spring.rz+.34))>1
